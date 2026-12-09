@@ -25,6 +25,23 @@ Development happens **locally**. GitHub is the source of truth. The live server 
    npm run dev
    ```
 
-4. Open [http://localhost:3000](http://localhost:3000). You should see a map of Zurich.
+4. Apply the database schema:
 
-The database is not used yet. It is running so later steps (grid cells, recordings) can connect without changing the local stack.
+   ```bash
+   npm run db:migrate
+   ```
+
+5. Open [http://localhost:3000](http://localhost:3000). The public map is a normal city map. The 1 m grid is a storage model, not a visual overlay.
+
+## Spatial data (for later scientific use)
+
+| Item | Value |
+| --- | --- |
+| Analysis CRS | **EPSG:2056** (CH1903+ / LV95), metres |
+| Input / map display | WGS84 **EPSG:4326** (GPS, Leaflet) |
+| Cell | 1 m × 1 m, `cell_x = floor(E)`, `cell_y = floor(N)` |
+| Cell polygon | southwest-inclusive: `[E, N]–[E+1, N+1]` |
+| Geometry column | `recordings.geom` (`geometry(Polygon, 2056)`), generated from cell indices |
+| Time | `created_at` as `timestamptz` (UTC) |
+
+Do not treat web-map pixels or WGS84 degrees as the analysis grid. Transform into LV95, then snap. A GeoPackage / CSV export can come later; the table is already PostGIS-ready.

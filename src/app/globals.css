@@ -39,3 +39,9 @@ body {
 .leaflet-container img {
   max-width: none !important;
 }
+
+.meter-grid-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}

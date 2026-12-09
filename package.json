@@ -6,11 +6,14 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:migrate": "sh -c 'for f in db/*.sql; do docker compose exec -T db psql -U soundmap -d soundmapzurich -v ON_ERROR_STOP=1 -f - < \"$f\"; done'"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
     "next": "16.5.1",
+    "postgres": "^4.3.0",
+    "proj4": "^2.23.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -18,6 +21,7 @@
     "@tailwindcss/turbopack": "4.3.3",
     "@types/leaflet": "^1.9.23",
     "@types/node": "^20",
+    "@types/proj4": "^2.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
