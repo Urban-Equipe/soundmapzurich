@@ -6,12 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "postinstall": "cp node_modules/maplibre-gl/dist/maplibre-gl-csp-worker.js public/maplibre-gl-csp-worker.js",
+    "map:basemap": "mkdir -p public/karte && curl -L --fail -o public/karte/basemap.pmtiles https://chreis.plus/karte/basemap.pmtiles",
     "lint": "eslint",
     "db:migrate": "sh -c 'for f in db/*.sql; do docker compose exec -T db psql -U soundmap -d soundmapzurich -v ON_ERROR_STOP=1 -f - < \"$f\"; done'"
   },
   "dependencies": {
-    "leaflet": "^1.9.4",
+    "maplibre-gl": "^5.24.0",
     "next": "16.5.1",
+    "pmtiles": "^4.5.0",
     "postgres": "^4.3.0",
     "proj4": "^2.23.0",
     "react": "19.3.1",
@@ -19,7 +22,6 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/leaflet": "^1.9.23",
     "@types/node": "^20",
     "@types/proj4": "^2.5.6",
     "@types/react": "^19",

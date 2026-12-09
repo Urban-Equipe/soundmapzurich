@@ -31,14 +31,20 @@ Development happens **locally**. GitHub is the source of truth. The live server 
    npm run db:migrate
    ```
 
-5. Open [http://localhost:3000](http://localhost:3000). The public map is a normal city map. The 1 m grid is a storage model, not a visual overlay.
+5. Fetch the cropped Zurich basemap (same Protomaps extract as [Chreis+](https://chreis.plus/?karte=voll)):
+
+   ```bash
+   npm run map:basemap
+   ```
+
+6. Open [http://localhost:3000](http://localhost:3000). The map is tilted 30°, limited to the Zurich basin. Drag the pin to set a recording location (the map itself pans for looking around). The 1 m grid is a storage model, not a visual overlay.
 
 ## Spatial data (for later scientific use)
 
 | Item | Value |
 | --- | --- |
 | Analysis CRS | **EPSG:2056** (CH1903+ / LV95), metres |
-| Input / map display | WGS84 **EPSG:4326** (GPS, Leaflet) |
+| Input / map display | WGS84 **EPSG:4326** (GPS, MapLibre) |
 | Cell | 1 m × 1 m, `cell_x = floor(E)`, `cell_y = floor(N)` |
 | Cell polygon | southwest-inclusive: `[E, N]–[E+1, N+1]` |
 | Geometry column | `recordings.geom` (`geometry(Polygon, 2056)`), generated from cell indices |

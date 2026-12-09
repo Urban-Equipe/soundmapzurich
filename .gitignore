@@ -40,6 +40,12 @@ yarn-error.log*
 # vercel
 .vercel
 
+# Copied from maplibre-gl on install
+/public/maplibre-gl-csp-worker.js
+
+# Cropped Zurich vector extract (fetch with npm run map:basemap)
+/public/karte/basemap.pmtiles
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

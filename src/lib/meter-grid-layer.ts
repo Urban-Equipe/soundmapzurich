@@ -1,36 +1,73 @@
-import type L from "leaflet";
-import { cellBounds, type Cell } from "@/lib/grid";
+import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
+import { cellBounds, latLngToCell, type Cell } from "@/lib/grid";
 
-type OccupiedCell = Cell & { count: number };
+export type OccupiedCell = Cell & { count: number; latestId?: string };
 
-/** Draws occupied cells only. The 1 m lattice is storage, not a map overlay. */
-export function attachOccupiedCells(map: L.Map, leaflet: typeof L): () => void {
-  const canvas = leaflet.DomUtil.create("canvas", "meter-grid-canvas");
-  canvas.style.pointerEvents = "none";
-  map.getPanes().overlayPane.appendChild(canvas);
+const SOURCE_ID = "occupied-cells";
+const LAYER_ID = "occupied-cells-fill";
 
+function toFeatureCollection(cells: OccupiedCell[]) {
+  return {
+    type: "FeatureCollection" as const,
+    features: cells.map((cell) => {
+      const box = cellBounds(cell);
+      return {
+        type: "Feature" as const,
+        properties: {
+          x: cell.x,
+          y: cell.y,
+          count: cell.count,
+          latestId: cell.latestId ?? null,
+        },
+        geometry: {
+          type: "Polygon" as const,
+          coordinates: [
+            [
+              [box.west, box.south],
+              [box.east, box.south],
+              [box.east, box.north],
+              [box.west, box.north],
+              [box.west, box.south],
+            ],
+          ],
+        },
+      };
+    }),
+  };
+}
+
+export function attachOccupiedCells(
+  map: MapLibreMap,
+  options: {
+    onSelect?: (cell: OccupiedCell) => void;
+  } = {},
+): { refresh: () => void; detach: () => void } {
   const occupied = new Map<string, OccupiedCell>();
   let fetchToken = 0;
 
-  const redraw = () => {
-    const size = map.getSize();
-    const topLeft = map.containerPointToLayerPoint([0, 0]);
-    leaflet.DomUtil.setPosition(canvas, topLeft);
-    canvas.width = size.x;
-    canvas.height = size.y;
+  const ensureLayer = () => {
+    if (!map.getSource(SOURCE_ID)) {
+      map.addSource(SOURCE_ID, {
+        type: "geojson",
+        data: toFeatureCollection([]),
+      });
+    }
+    if (!map.getLayer(LAYER_ID)) {
+      map.addLayer({
+        id: LAYER_ID,
+        type: "fill",
+        source: SOURCE_ID,
+        paint: {
+          "fill-color": "#2563eb",
+          "fill-opacity": 0.35,
+        },
+      });
+    }
+  };
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      return;
-    }
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "rgba(30, 64, 175, 0.4)";
-    for (const cell of occupied.values()) {
-      const box = cellBounds(cell);
-      const sw = map.latLngToContainerPoint(leaflet.latLng(box.south, box.west));
-      const ne = map.latLngToContainerPoint(leaflet.latLng(box.north, box.east));
-      ctx.fillRect(sw.x, ne.y, ne.x - sw.x, sw.y - ne.y);
-    }
+  const paint = () => {
+    const source = map.getSource(SOURCE_ID) as GeoJSONSource | undefined;
+    source?.setData(toFeatureCollection([...occupied.values()]));
   };
 
   const loadCells = () => {
@@ -53,23 +90,46 @@ export function attachOccupiedCells(map: L.Map, leaflet: typeof L): () => void {
         for (const cell of body.cells ?? []) {
           occupied.set(`${cell.x},${cell.y}`, cell);
         }
-        redraw();
+        ensureLayer();
+        paint();
       })
       .catch(() => {
         /* Map still works without the API. */
       });
   };
 
-  const onViewChange = () => {
-    redraw();
+  const onClick = (event: MapMouseEvent) => {
+    const cell = latLngToCell(event.lngLat.lat, event.lngLat.lng);
+    const occupiedCell = occupied.get(`${cell.x},${cell.y}`);
+    if (occupiedCell) {
+      options.onSelect?.(occupiedCell);
+    }
+  };
+
+  const onReady = () => {
+    ensureLayer();
     loadCells();
   };
 
-  map.on("moveend zoomend resize", onViewChange);
-  onViewChange();
+  if (map.loaded()) {
+    onReady();
+  } else {
+    map.once("load", onReady);
+  }
+  map.on("moveend", loadCells);
+  map.on("click", onClick);
 
-  return () => {
-    map.off("moveend zoomend resize", onViewChange);
-    canvas.remove();
+  return {
+    refresh: loadCells,
+    detach: () => {
+      map.off("moveend", loadCells);
+      map.off("click", onClick);
+      if (map.getLayer(LAYER_ID)) {
+        map.removeLayer(LAYER_ID);
+      }
+      if (map.getSource(SOURCE_ID)) {
+        map.removeSource(SOURCE_ID);
+      }
+    },
   };
 }

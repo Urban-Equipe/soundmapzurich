@@ -12,13 +12,6 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 html,
 body {
   height: 100%;
@@ -30,18 +23,47 @@ body {
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
-.leaflet-container {
+.map-canvas,
+.maplibregl-map {
   height: 100%;
   width: 100%;
-  background: #f4f1ea;
 }
 
-.leaflet-container img {
-  max-width: none !important;
+.maplibregl-ctrl-top-right {
+  top: 3.5rem;
 }
 
-.meter-grid-canvas {
+.location-pin {
+  cursor: grab;
+  width: 28px;
+  height: 28px;
+}
+
+.location-pin:active {
+  cursor: grabbing;
+}
+
+.location-pin::after {
+  content: "";
   position: absolute;
-  top: 0;
-  left: 0;
+  left: 50%;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border-radius: 50% 50% 50% 0;
+  background: #171717;
+  transform: rotate(-45deg);
+}
+
+.location-pin__dot {
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: #fff;
 }
