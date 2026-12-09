@@ -1,0 +1,20 @@
+.DS_Store
+.env
+.env.local
+.env.*.local
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.log
+
+# Recorded / uploaded audio (never commit)
+/data/
+/uploads/
+*.webm
+*.wav
+*.mp3
+*.ogg
+*.m4a
+*.flac
