@@ -40,3 +40,13 @@ export function kreisForCell(cellX: number, cellY: number): Stadtkreis | null {
   const { lat, lng } = cellCenter({ x: cellX, y: cellY });
   return kreisForLngLat(lng, lat);
 }
+
+export function zurichCityMultiPolygon(): {
+  type: "MultiPolygon";
+  coordinates: number[][][][];
+} {
+  return {
+    type: "MultiPolygon",
+    coordinates: stadtkreise.kreise.map((kreis) => kreis.rings as number[][][]),
+  };
+}
