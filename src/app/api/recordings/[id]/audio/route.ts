@@ -22,7 +22,7 @@ export async function GET(
 
   const absolute = path.isAbsolute(row.file_path)
     ? row.file_path
-    : path.join(process.cwd(), row.file_path);
+    : path.join(/* turbopackIgnore: true */ process.cwd(), row.file_path);
   const body = await readFile(absolute);
 
   return new NextResponse(body, {

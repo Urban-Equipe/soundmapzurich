@@ -207,7 +207,7 @@ export async function POST(request: NextRequest) {
   const filePath = path.join(AUDIO_ROOT, filename);
   await writeFile(filePath, Buffer.from(await file.arrayBuffer()));
 
-  const relativePath = path.join("data", "recordings", filename);
+  const relativePath = `data/recordings/${filename}`;
   await sql`
     INSERT INTO recordings (
       id, cell_x, cell_y, duration_ms, mime, file_path, tags_status,
