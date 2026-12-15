@@ -204,7 +204,7 @@ export async function POST(request: NextRequest) {
   const id = crypto.randomUUID();
   const filename = `${id}.${extensionForMime(mime)}`;
   await mkdir(AUDIO_ROOT, { recursive: true });
-  const filePath = path.join(AUDIO_ROOT, filename);
+  const filePath = path.join(/* turbopackIgnore: true */ AUDIO_ROOT, filename);
   await writeFile(filePath, Buffer.from(await file.arrayBuffer()));
 
   const relativePath = `data/recordings/${filename}`;

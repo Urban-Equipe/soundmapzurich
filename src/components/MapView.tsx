@@ -11,6 +11,7 @@ import { useExploreMix } from "@/hooks/useExploreMix";
 import { cellCenter } from "@/lib/grid";
 import type { ExploreSource } from "@/lib/explore-mix";
 import { applyMapLook, EXPLORE_PITCH } from "@/lib/explore-map";
+import type { StyleSpecification } from "maplibre-gl";
 
 let pmtilesRegistered = false;
 
@@ -71,7 +72,7 @@ export function MapView() {
 
       const map = new maplibregl.Map({
         container,
-        style,
+        style: style as unknown as StyleSpecification,
         center: [mapConfig.center.lng, mapConfig.center.lat],
         zoom: mapConfig.zoom,
         minZoom: mapConfig.minZoom,
@@ -81,7 +82,7 @@ export function MapView() {
         maxBounds: mapConfig.maxBounds,
         maxPitch: 60,
         renderWorldCopies: false,
-        attributionControl: true,
+        attributionControl: { compact: true },
       });
       map.addControl(
         new maplibregl.NavigationControl({
