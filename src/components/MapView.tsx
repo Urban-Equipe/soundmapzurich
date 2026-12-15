@@ -1,9 +1,16 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { basemapStyleUrl, mapConfig } from "@/lib/map-config";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { basemapStyleUrl, isInMapBounds, mapConfig } from "@/lib/map-config";
 import { attachOccupiedCells, type OccupiedCell } from "@/lib/meter-grid-layer";
-import { RecordDock } from "@/components/RecordDock";
+import { ListenDock, type MapClip } from "@/components/ListenDock";
+import { RecordDock, type AddressPlace } from "@/components/RecordDock";
+import { SiteMasthead } from "@/components/SiteMasthead";
+import { WavePin } from "@/components/WavePin";
+import { useExploreMix } from "@/hooks/useExploreMix";
+import { cellCenter } from "@/lib/grid";
+import type { ExploreSource } from "@/lib/explore-mix";
+import { applyMapLook, EXPLORE_PITCH } from "@/lib/explore-map";
 
 let pmtilesRegistered = false;
 
@@ -27,9 +34,17 @@ export function MapView() {
     lat: mapConfig.center.lat,
     lng: mapConfig.center.lng,
   });
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [clips, setClips] = useState<MapClip[] | null>(null);
+  const [recordOpen, setRecordOpen] = useState(false);
+  const [explore, setExplore] = useState(false);
+  const [pin, setPin] = useState(mapConfig.center);
+  const [occupied, setOccupied] = useState<OccupiedCell[]>([]);
+  const [exploreToast, setExploreToast] = useState(false);
+  const exploreRef = useRef(false);
+  exploreRef.current = explore;
 
   useEffect(() => {
+    window.sessionStorage.removeItem("soundmap-chrome");
     const container = containerRef.current;
     const pinEl = pinRef.current;
     if (!container || !pinEl) {
@@ -78,6 +93,7 @@ export function MapView() {
       map.once("load", () => {
         map.setPitch(mapConfig.pitch);
         map.setBearing(mapConfig.bearing);
+        applyMapLook(map);
       });
       mapRef.current = map;
 
@@ -93,21 +109,27 @@ export function MapView() {
       const syncPin = () => {
         const next = marker.getLngLat();
         pinLngLatRef.current = { lat: next.lat, lng: next.lng };
+        setPin({ lat: next.lat, lng: next.lng });
       };
       marker.on("drag", syncPin);
       marker.on("dragend", syncPin);
       syncPin();
 
       const occupied = attachOccupiedCells(map, {
+        onCells: setOccupied,
         onSelect: (cell: OccupiedCell) => {
-          if (!cell.latestId) {
+          if (exploreRef.current) {
             return;
           }
-          if (!audioRef.current) {
-            audioRef.current = new Audio();
-          }
-          audioRef.current.src = `/api/recordings/${cell.latestId}/audio`;
-          void audioRef.current.play();
+          setRecordOpen(false);
+          void fetch(`/api/recordings?x=${cell.x}&y=${cell.y}`)
+            .then((response) => response.json())
+            .then((body: { recordings?: MapClip[] }) => {
+              setClips(body.recordings ?? []);
+            })
+            .catch(() => {
+              setClips([]);
+            });
         },
       });
       refreshRef.current = occupied.refresh;
@@ -121,49 +143,189 @@ export function MapView() {
       markerRef.current = null;
       mapRef.current?.remove();
       mapRef.current = null;
-      audioRef.current?.pause();
     };
   }, []);
 
-  const locate = () => {
-    if (!navigator.geolocation) {
+  const goTo = (lat: number, lng: number): string | null => {
+    if (!isInMapBounds(lat, lng)) {
+      return "That place is outside the Zurich map. Drag the pin or try an address in the city.";
+    }
+    const lngLat: [number, number] = [lng, lat];
+    pinLngLatRef.current = { lat, lng };
+    setPin({ lat, lng });
+    markerRef.current?.setLngLat(lngLat);
+    const map = mapRef.current;
+    if (!map) {
+      return "The map is still loading. Try again in a moment.";
+    }
+    try {
+      map.flyTo({
+        center: lngLat,
+        zoom: Math.max(map.getZoom(), 16),
+        pitch: exploreRef.current ? EXPLORE_PITCH : mapConfig.pitch,
+        bearing: mapConfig.bearing,
+        essential: true,
+      });
+    } catch {
+      map.jumpTo({
+        center: lngLat,
+        zoom: Math.max(map.getZoom(), 16),
+      });
+    }
+    return null;
+  };
+
+  const locate = () =>
+    new Promise<string | null>((resolve) => {
+      if (!window.isSecureContext) {
+        resolve("Location needs HTTPS (or localhost). Enter an address instead.");
+        return;
+      }
+      if (!navigator.geolocation) {
+        resolve("This browser cannot share a location. Enter an address instead.");
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          resolve(goTo(position.coords.latitude, position.coords.longitude));
+        },
+        (error) => {
+          if (error.code === error.PERMISSION_DENIED) {
+            resolve("Location is blocked. Allow it in the browser, or enter an address.");
+            return;
+          }
+          if (error.code === error.TIMEOUT) {
+            resolve("Location timed out. Try again, or enter an address.");
+            return;
+          }
+          resolve("Could not read your location. Enter an address instead.");
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 12000,
+          maximumAge: 15000,
+        },
+      );
+    });
+
+  const pickPlace = (place: AddressPlace) => goTo(place.lat, place.lng);
+
+  const exploreSources: ExploreSource[] = useMemo(
+    () =>
+      occupied
+        .filter((cell) => cell.latestId)
+        .map((cell) => {
+          const center = cellCenter(cell);
+          return {
+            id: cell.latestId as string,
+            lat: center.lat,
+            lng: center.lng,
+            playbackGain: cell.playbackGain ?? 1,
+          };
+        }),
+    [occupied],
+  );
+
+  useExploreMix(explore, pin, exploreSources);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) {
       return;
     }
-    navigator.geolocation.getCurrentPosition((position) => {
-      const lngLat: [number, number] = [
-        position.coords.longitude,
-        position.coords.latitude,
-      ];
-      pinLngLatRef.current = {
-        lat: position.coords.latitude,
-        lng: position.coords.longitude,
-      };
-      markerRef.current?.setLngLat(lngLat);
-      mapRef.current?.flyTo({
-        center: lngLat,
-        zoom: Math.max(mapRef.current.getZoom(), 16),
-        pitch: mapConfig.pitch,
-        bearing: mapConfig.bearing,
-      });
+    map.easeTo({
+      pitch: explore ? EXPLORE_PITCH : mapConfig.pitch,
+      duration: 1100,
     });
+    if (!explore) {
+      setExploreToast(false);
+      return;
+    }
+    setExploreToast(true);
+    const hide = window.setTimeout(() => setExploreToast(false), 3200);
+    return () => window.clearTimeout(hide);
+  }, [explore]);
+
+  const recordProps = {
+    getLatLng: () => {
+      const live = markerRef.current?.getLngLat();
+      return live ? { lat: live.lat, lng: live.lng } : pinLngLatRef.current;
+    },
+    onLocate: locate,
+    onPickPlace: pickPlace,
+    onSaved: () => {
+      refreshRef.current();
+      setRecordOpen(false);
+    },
+    onCollapse: () => setRecordOpen(false),
   };
 
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="map-canvas h-full w-full" />
-      <div ref={pinRef} className="location-pin" aria-label="Aufnahmeort, ziehen">
-        <span className="location-pin__dot" />
+      <div
+        ref={pinRef}
+        className={`location-pin${explore ? " location-pin--explore" : ""}`}
+        aria-label="Aufnahmeort, ziehen"
+      >
+        <WavePin />
       </div>
-      <RecordDock
-        getLatLng={() => {
-          const live = markerRef.current?.getLngLat();
-          return live
-            ? { lat: live.lat, lng: live.lng }
-            : pinLngLatRef.current;
-        }}
-        onLocate={locate}
-        onSaved={() => refreshRef.current()}
-      />
+      <div className="explore-veil" aria-hidden="true" />
+      <SiteMasthead explore={explore} />
+      {exploreToast ? (
+        <p className="explore-toast">Explore mode — drag the pin.</p>
+      ) : null}
+
+      {clips && clips.length > 0 ? (
+        <div className="pointer-events-auto absolute bottom-4 left-1/2 z-50 w-[min(24rem,calc(100%-1.5rem))] -translate-x-1/2">
+          <ListenDock clips={clips} onClose={() => setClips(null)} />
+        </div>
+      ) : recordOpen ? (
+        <div className="pointer-events-auto absolute bottom-4 left-1/2 z-50 w-[min(24rem,calc(100%-1.5rem))] -translate-x-1/2">
+          <RecordDock {...recordProps} />
+        </div>
+      ) : null}
+
+      {!recordOpen ? (
+        <>
+          <div className="explore-toggle">
+            <button
+              type="button"
+              className={`explore-toggle__btn ${
+                explore ? "explore-toggle__btn--on" : "explore-toggle__btn--off"
+              }`}
+              aria-pressed={explore}
+              aria-describedby="explore-mode-hint"
+              onClick={() => {
+                setClips(null);
+                setRecordOpen(false);
+                setExplore((value) => !value);
+              }}
+            >
+              {explore ? "Exploring" : "Explore"}
+            </button>
+            <div className="explore-toggle__hint" id="explore-mode-hint" role="tooltip">
+              <p className="explore-toggle__title">Explore mode</p>
+              <p className="explore-toggle__copy">
+                Drag the pin. Up to three nearby recordings mix by distance, with a
+                quiet bed so the city never goes silent.{" "}
+                {explore ? "Click to leave." : "Click to enter."}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className={`rec-fab${explore ? " rec-fab--quiet" : ""}`}
+            onClick={() => {
+              setExplore(false);
+              setClips(null);
+              setRecordOpen(true);
+            }}
+          >
+            Rec
+          </button>
+        </>
+      ) : null}
     </div>
   );
 }

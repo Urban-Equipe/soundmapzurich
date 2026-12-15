@@ -60,6 +60,14 @@ export function cellSouthWest(cell: Cell): { lat: number; lng: number } {
   return { lat, lng };
 }
 
+export function cellCenter(cell: Cell): { lat: number; lng: number } {
+  const box = cellBounds(cell);
+  return {
+    lat: (box.south + box.north) / 2,
+    lng: (box.west + box.east) / 2,
+  };
+}
+
 export function cellBounds(cell: Cell): Bbox {
   const sw = cellSouthWest(cell);
   const ne = cellSouthWest({ x: cell.x + 1, y: cell.y + 1 });
@@ -84,6 +92,15 @@ export function bboxToCellRange(bbox: Bbox): CellRange {
     minY: Math.min(...corners.map((cell) => cell.y)),
     maxY: Math.max(...corners.map((cell) => cell.y)),
   };
+}
+
+export function metresBetween(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+): number {
+  const [e1, n1] = proj4("EPSG:4326", "EPSG:2056", [a.lng, a.lat]);
+  const [e2, n2] = proj4("EPSG:4326", "EPSG:2056", [b.lng, b.lat]);
+  return Math.hypot(e1 - e2, n1 - n2);
 }
 
 export function cellRangeSpanMeters(range: CellRange): {

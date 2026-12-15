@@ -37,7 +37,23 @@ Development happens **locally**. GitHub is the source of truth. The live server 
    npm run map:basemap
    ```
 
-6. Open [http://localhost:3000](http://localhost:3000). The map is tilted 30°, limited to the Zurich basin. Drag the pin to set a recording location (the map itself pans for looking around). The 1 m grid is a storage model, not a visual overlay.
+6. Start the tagger sidecar (Python, PANNs + loudness). The first build pulls PyTorch and is slow; the first start downloads the ~300 MB model into the `tagger_models` volume:
+
+   ```bash
+   docker compose up -d --build tagger
+   ```
+
+   After each upload, the app calls `TAGGER_URL/analyze` in the background (the upload response does not wait). The sidecar suggests tags (traffic, train/tram, people, kids, natural, mechanical), which listeners can edit, and measures LUFS. Playback is levelled to about −16 LUFS on the client with the stored `playback_gain`; original files are never rewritten. If the tagger is down, recordings are saved with `tags_status = 'failed'`.
+
+   Existing databases need migration `db/003_tags_loudness.sql` (included in `npm run db:migrate`), or on its own:
+
+   ```bash
+   docker compose exec -T db psql -U soundmap -d soundmapzurich -f - < db/003_tags_loudness.sql
+   ```
+
+   Migration `db/004_device_metadata.sql` adds the recording device: browser, OS, microphone label, and sample rate, as reported by the browser at record time (`getUserMedia` track label and settings plus the user agent). None of it is inferred from the audio.
+
+7. Open [http://localhost:3000](http://localhost:3000). Drag the pin to record. Click a dark spot on the map to listen (clusters zoom in). The 1 m grid is a storage model, not a visual overlay.
 
 ## Spatial data (for later scientific use)
 

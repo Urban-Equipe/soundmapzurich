@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { AUDIO_ROOT } from "@/lib/audio-store";
 import {
@@ -10,11 +10,124 @@ import {
   baseMime,
   extensionForMime,
 } from "@/lib/audio-limits";
-import { bboxToCellRange, cellRangeSpanMeters, latLngToCell } from "@/lib/grid";
+import { bboxToCellRange, latLngToCell } from "@/lib/grid";
+import { addressForCell } from "@/lib/reverse-address";
+import { kreisForCell } from "@/lib/stadtkreise";
+import { analyzeRecording } from "@/lib/tagger-client";
+import { displayTags } from "@/lib/tags";
+import { describeDevice, parseUserAgent } from "@/lib/device";
 
-const MAX_QUERY_EXTENT_M = 2000;
+type TagColumns = {
+  tags_status: string;
+  tags_suggested: string[];
+  tags_chosen: string[] | null;
+  playback_gain: number | null;
+  device_browser: string | null;
+  device_os: string | null;
+  mic_label: string | null;
+  sample_rate: number | null;
+};
+
+function tagFields(row: TagColumns) {
+  return {
+    tags: displayTags(row.tags_suggested, row.tags_chosen),
+    tagsSuggested: row.tags_suggested,
+    tagsStatus: row.tags_status,
+    playbackGain: row.playback_gain ?? 1,
+    device: describeDevice({
+      browser: row.device_browser,
+      os: row.device_os,
+      micLabel: row.mic_label,
+      sampleRate: row.sample_rate,
+    }),
+  };
+}
+
+function formText(form: FormData, key: string, max: number): string | null {
+  const value = form.get(key);
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim().slice(0, max);
+  return trimmed || null;
+}
 
 export async function GET(request: NextRequest) {
+  const xParam = request.nextUrl.searchParams.get("x");
+  const yParam = request.nextUrl.searchParams.get("y");
+  const cellX = Number(xParam);
+  const cellY = Number(yParam);
+  if (xParam !== null && yParam !== null && Number.isInteger(cellX) && Number.isInteger(cellY)) {
+    const clips = await sql<
+      ({ id: string; duration_ms: number | null; created_at: Date } & TagColumns)[]
+    >`
+      SELECT id::text, duration_ms, created_at,
+        tags_status, tags_suggested, tags_chosen, playback_gain,
+        device_browser, device_os, mic_label, sample_rate
+      FROM recordings
+      WHERE cell_x = ${cellX} AND cell_y = ${cellY}
+      ORDER BY created_at DESC
+    `;
+    return NextResponse.json({
+      cell: { x: cellX, y: cellY },
+      recordings: clips.map((clip) => ({
+        id: clip.id,
+        durationMs: clip.duration_ms,
+        createdAt: clip.created_at.toISOString(),
+        ...tagFields(clip),
+      })),
+    });
+  }
+
+  const bboxKeys = ["west", "south", "east", "north"] as const;
+  const hasBbox = bboxKeys.some((key) => request.nextUrl.searchParams.has(key));
+
+  if (!hasBbox) {
+    const from = request.nextUrl.searchParams.get("from");
+    const to = request.nextUrl.searchParams.get("to");
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    if ((from && !day.test(from)) || (to && !day.test(to))) {
+      return NextResponse.json({ error: "Invalid date" }, { status: 400 });
+    }
+
+    const clips = await sql<
+      ({
+        id: string;
+        cell_x: number;
+        cell_y: number;
+        duration_ms: number | null;
+        created_at: Date;
+      } & TagColumns)[]
+    >`
+      SELECT id::text, cell_x, cell_y, duration_ms, created_at,
+        tags_status, tags_suggested, tags_chosen, playback_gain,
+        device_browser, device_os, mic_label, sample_rate
+      FROM recordings
+      WHERE 1 = 1
+        ${from ? sql`AND created_at >= (${from}::date AT TIME ZONE 'Europe/Zurich')` : sql``}
+        ${to ? sql`AND created_at < ((${to}::date + 1) AT TIME ZONE 'Europe/Zurich')` : sql``}
+      ORDER BY created_at DESC
+    `;
+
+    const recordings = await Promise.all(
+      clips.map(async (clip) => {
+        const kreis = kreisForCell(clip.cell_x, clip.cell_y);
+        const address = await addressForCell(clip.cell_x, clip.cell_y);
+        return {
+          id: clip.id,
+          kreis: kreis?.name ?? "Outside the city",
+          knr: kreis?.knr ?? 99,
+          address,
+          durationMs: clip.duration_ms,
+          createdAt: clip.created_at.toISOString(),
+          ...tagFields(clip),
+        };
+      }),
+    );
+
+    return NextResponse.json({ recordings });
+  }
+
   const west = Number(request.nextUrl.searchParams.get("west"));
   const south = Number(request.nextUrl.searchParams.get("south"));
   const east = Number(request.nextUrl.searchParams.get("east"));
@@ -25,19 +138,22 @@ export async function GET(request: NextRequest) {
   }
 
   const range = bboxToCellRange({ west, south, east, north });
-  const span = cellRangeSpanMeters(range);
-  if (span.width > MAX_QUERY_EXTENT_M || span.height > MAX_QUERY_EXTENT_M) {
-    return NextResponse.json({ cells: [] });
-  }
 
   const rows = await sql<
-    { cell_x: number; cell_y: number; count: string; latest_id: string }[]
+    {
+      cell_x: number;
+      cell_y: number;
+      count: string;
+      latest_id: string;
+      playback_gain: number | null;
+    }[]
   >`
     SELECT
       cell_x,
       cell_y,
       COUNT(*)::text AS count,
-      (ARRAY_AGG(id::text ORDER BY created_at DESC))[1] AS latest_id
+      (ARRAY_AGG(id::text ORDER BY created_at DESC))[1] AS latest_id,
+      (ARRAY_AGG(playback_gain ORDER BY created_at DESC))[1] AS playback_gain
     FROM recordings
     WHERE cell_x BETWEEN ${range.minX} AND ${range.maxX}
       AND cell_y BETWEEN ${range.minY} AND ${range.maxY}
@@ -50,6 +166,7 @@ export async function GET(request: NextRequest) {
       y: row.cell_y,
       count: Number(row.count),
       latestId: row.latest_id,
+      playbackGain: row.playback_gain ?? 1,
     })),
   });
 }
@@ -76,6 +193,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unsupported audio type" }, { status: 415 });
   }
 
+  const userAgent = formText(form, "userAgent", 512) ?? request.headers.get("user-agent");
+  const { browser, os } = userAgent ? parseUserAgent(userAgent) : { browser: null, os: null };
+  const micLabel = formText(form, "micLabel", 200);
+  const rawRate = Number(form.get("sampleRate"));
+  const sampleRate =
+    Number.isInteger(rawRate) && rawRate >= 4000 && rawRate <= 384000 ? rawRate : null;
+
   const cell = latLngToCell(lat, lng);
   const id = crypto.randomUUID();
   const filename = `${id}.${extensionForMime(mime)}`;
@@ -85,20 +209,32 @@ export async function POST(request: NextRequest) {
 
   const relativePath = path.join("data", "recordings", filename);
   await sql`
-    INSERT INTO recordings (id, cell_x, cell_y, duration_ms, mime, file_path)
+    INSERT INTO recordings (
+      id, cell_x, cell_y, duration_ms, mime, file_path, tags_status,
+      device_user_agent, device_browser, device_os, mic_label, sample_rate
+    )
     VALUES (
       ${id}::uuid,
       ${cell.x},
       ${cell.y},
       ${Math.round(durationMs)},
       ${mime},
-      ${relativePath}
+      ${relativePath},
+      'pending',
+      ${userAgent},
+      ${browser},
+      ${os},
+      ${micLabel},
+      ${sampleRate}
     )
   `;
+
+  after(() => analyzeRecording(id, filename));
 
   return NextResponse.json({
     id,
     cell,
     crs: "EPSG:2056",
+    tagsStatus: "pending",
   });
 }

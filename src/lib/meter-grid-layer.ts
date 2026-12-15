@@ -1,16 +1,25 @@
-import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
-import { cellBounds, latLngToCell, type Cell } from "@/lib/grid";
+import type {
+  GeoJSONSource,
+  Map as MapLibreMap,
+  MapLayerMouseEvent,
+} from "maplibre-gl";
+import { cellCenter, type Cell } from "@/lib/grid";
+import { RIPPLE_ICON_ID, rippleImageData } from "@/lib/ripple-icon";
 
-export type OccupiedCell = Cell & { count: number; latestId?: string };
+export type OccupiedCell = Cell & {
+  count: number;
+  latestId?: string;
+  playbackGain?: number;
+};
 
 const SOURCE_ID = "occupied-cells";
-const LAYER_ID = "occupied-cells-fill";
+const POINT_LAYER_ID = "occupied-cells-point";
 
 function toFeatureCollection(cells: OccupiedCell[]) {
   return {
     type: "FeatureCollection" as const,
     features: cells.map((cell) => {
-      const box = cellBounds(cell);
+      const center = cellCenter(cell);
       return {
         type: "Feature" as const,
         properties: {
@@ -18,18 +27,11 @@ function toFeatureCollection(cells: OccupiedCell[]) {
           y: cell.y,
           count: cell.count,
           latestId: cell.latestId ?? null,
+          playbackGain: cell.playbackGain ?? 1,
         },
         geometry: {
-          type: "Polygon" as const,
-          coordinates: [
-            [
-              [box.west, box.south],
-              [box.east, box.south],
-              [box.east, box.north],
-              [box.west, box.north],
-              [box.west, box.south],
-            ],
-          ],
+          type: "Point" as const,
+          coordinates: [center.lng, center.lat],
         },
       };
     }),
@@ -40,6 +42,7 @@ export function attachOccupiedCells(
   map: MapLibreMap,
   options: {
     onSelect?: (cell: OccupiedCell) => void;
+    onCells?: (cells: OccupiedCell[]) => void;
   } = {},
 ): { refresh: () => void; detach: () => void } {
   const occupied = new Map<string, OccupiedCell>();
@@ -52,14 +55,17 @@ export function attachOccupiedCells(
         data: toFeatureCollection([]),
       });
     }
-    if (!map.getLayer(LAYER_ID)) {
+    if (!map.getLayer(POINT_LAYER_ID) && map.hasImage(RIPPLE_ICON_ID)) {
       map.addLayer({
-        id: LAYER_ID,
-        type: "fill",
+        id: POINT_LAYER_ID,
+        type: "symbol",
         source: SOURCE_ID,
-        paint: {
-          "fill-color": "#2563eb",
-          "fill-opacity": 0.35,
+        layout: {
+          "icon-image": RIPPLE_ICON_ID,
+          "icon-anchor": "center",
+          "icon-size": 1,
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
       });
     }
@@ -90,6 +96,7 @@ export function attachOccupiedCells(
         for (const cell of body.cells ?? []) {
           occupied.set(`${cell.x},${cell.y}`, cell);
         }
+        options.onCells?.([...occupied.values()]);
         ensureLayer();
         paint();
       })
@@ -98,15 +105,33 @@ export function attachOccupiedCells(
       });
   };
 
-  const onClick = (event: MapMouseEvent) => {
-    const cell = latLngToCell(event.lngLat.lat, event.lngLat.lng);
-    const occupiedCell = occupied.get(`${cell.x},${cell.y}`);
-    if (occupiedCell) {
-      options.onSelect?.(occupiedCell);
+  const onPointClick = (event: MapLayerMouseEvent) => {
+    const props = event.features?.[0]?.properties;
+    if (!props) {
+      return;
     }
+    options.onSelect?.({
+      x: Number(props.x),
+      y: Number(props.y),
+      count: Number(props.count),
+      latestId: props.latestId || undefined,
+      playbackGain: Number(props.playbackGain) || 1,
+    });
+  };
+
+  const setPointer = () => {
+    map.getCanvas().style.cursor = "pointer";
+  };
+  const clearPointer = () => {
+    map.getCanvas().style.cursor = "";
   };
 
   const onReady = () => {
+    if (!map.hasImage(RIPPLE_ICON_ID)) {
+      map.addImage(RIPPLE_ICON_ID, rippleImageData(0.32), {
+        pixelRatio: 2,
+      });
+    }
     ensureLayer();
     loadCells();
   };
@@ -117,15 +142,21 @@ export function attachOccupiedCells(
     map.once("load", onReady);
   }
   map.on("moveend", loadCells);
-  map.on("click", onClick);
+  map.on("click", POINT_LAYER_ID, onPointClick);
+  map.on("mouseenter", POINT_LAYER_ID, setPointer);
+  map.on("mouseleave", POINT_LAYER_ID, clearPointer);
 
   return {
     refresh: loadCells,
     detach: () => {
       map.off("moveend", loadCells);
-      map.off("click", onClick);
-      if (map.getLayer(LAYER_ID)) {
-        map.removeLayer(LAYER_ID);
+      map.off("click", POINT_LAYER_ID, onPointClick);
+      map.off("mouseenter", POINT_LAYER_ID, setPointer);
+      map.off("mouseleave", POINT_LAYER_ID, clearPointer);
+      for (const id of [POINT_LAYER_ID]) {
+        if (map.getLayer(id)) {
+          map.removeLayer(id);
+        }
       }
       if (map.getSource(SOURCE_ID)) {
         map.removeSource(SOURCE_ID);

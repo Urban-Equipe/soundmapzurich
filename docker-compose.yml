@@ -16,5 +16,18 @@ services:
       timeout: 5s
       retries: 10
 
+  tagger:
+    build: ./tagger
+    restart: unless-stopped
+    ports:
+      - "${TAGGER_PORT:-8090}:8090"
+    environment:
+      AUDIO_ROOT: /data/recordings
+      TARGET_LUFS: ${TARGET_LUFS:--16}
+    volumes:
+      - ./data/recordings:/data/recordings:ro
+      - tagger_models:/root/panns_data
+
 volumes:
   postgres_data:
+  tagger_models:
