@@ -84,7 +84,10 @@ export function RecordDock({
     setSaveError(null);
     try {
       const form = new FormData();
-      form.append("audio", recorder.blob, "ambient.webm");
+      const mime = recorder.blob.type.split(";")[0] || "audio/webm";
+      const ext =
+        mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : mime.includes("mpeg") ? "mp3" : "webm";
+      form.append("audio", new File([recorder.blob], `ambient.${ext}`, { type: mime }));
       const { lat, lng } = getLatLng();
       form.append("lat", String(lat));
       form.append("lng", String(lng));

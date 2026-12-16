@@ -3,20 +3,24 @@ export const mapConfig = {
     lat: Number(process.env.NEXT_PUBLIC_MAP_CENTER_LAT ?? 47.3769),
     lng: Number(process.env.NEXT_PUBLIC_MAP_CENTER_LNG ?? 8.5417),
   },
-  zoom: Number(process.env.NEXT_PUBLIC_MAP_ZOOM ?? 12),
-  /** Light tilt on the everyday map. */
-  pitch: 28,
-  /** Stadt bearing from Chreis+ camera config. */
-  bearing: -10,
-  minZoom: 11.4,
+  zoom: Number(process.env.NEXT_PUBLIC_MAP_ZOOM ?? 11.6),
+  /** Near-isometric, looking north — city in one glance. */
+  pitch: 54,
+  bearing: 0,
+  minZoom: 10.6,
   maxZoom: 18,
+  /** Entry crop: Stadt Zürich in one glance (pitched camera). */
+  cityBounds: [
+    [8.468, 47.338],
+    [8.592, 47.418],
+  ] as [[number, number], [number, number]],
   /**
-   * Hug the municipality: a thin collar of lake and neighbouring
-   * communes, not the whole basin.
+   * Hard pan limit a hair outside the entry crop so a pitched
+   * camera can still fit the city.
    */
   maxBounds: [
-    [8.43, 47.312],
-    [8.64, 47.443],
+    [8.44, 47.318],
+    [8.625, 47.438],
   ] as [[number, number], [number, number]],
 } as const;
 

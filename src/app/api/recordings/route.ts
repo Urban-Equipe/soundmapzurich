@@ -1,14 +1,21 @@
-import { mkdir, writeFile } from "fs/promises";
+import { mkdir, unlink, writeFile } from "fs/promises";
 import path from "path";
 import { after, NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
+import {
+  canMutate,
+  grantEditCookie,
+  hashToken,
+  isAdmin,
+  newEditToken,
+} from "@/lib/owner-auth";
+import { allowSave, clientIp } from "@/lib/rate-limit";
 import { AUDIO_ROOT } from "@/lib/audio-store";
 import {
-  ALLOWED_MIME,
   MAX_AUDIO_BYTES,
   MAX_DURATION_MS,
-  baseMime,
   extensionForMime,
+  mimeFromUpload,
 } from "@/lib/audio-limits";
 import { bboxToCellRange, latLngToCell } from "@/lib/grid";
 import { addressForCell } from "@/lib/reverse-address";
@@ -68,12 +75,20 @@ export async function GET(request: NextRequest) {
       WHERE cell_x = ${cellX} AND cell_y = ${cellY}
       ORDER BY created_at DESC
     `;
+    const hashes = await sql<{ id: string; edit_token_hash: string | null }[]>`
+      SELECT id::text, edit_token_hash FROM recordings
+      WHERE cell_x = ${cellX} AND cell_y = ${cellY}
+    `;
+    const hashById = new Map(hashes.map((row) => [row.id, row.edit_token_hash]));
+    const admin = isAdmin(request);
     return NextResponse.json({
       cell: { x: cellX, y: cellY },
+      admin,
       recordings: clips.map((clip) => ({
         id: clip.id,
         durationMs: clip.duration_ms,
         createdAt: clip.created_at.toISOString(),
+        canEdit: canMutate(request, clip.id, hashById.get(clip.id) ?? null),
         ...tagFields(clip),
       })),
     });
@@ -109,6 +124,10 @@ export async function GET(request: NextRequest) {
       ORDER BY created_at DESC
     `;
 
+    const hashes = await sql<{ id: string; edit_token_hash: string | null }[]>`
+      SELECT id::text, edit_token_hash FROM recordings
+    `;
+    const hashById = new Map(hashes.map((row) => [row.id, row.edit_token_hash]));
     const recordings = await Promise.all(
       clips.map(async (clip) => {
         const kreis = kreisForCell(clip.cell_x, clip.cell_y);
@@ -120,12 +139,13 @@ export async function GET(request: NextRequest) {
           address,
           durationMs: clip.duration_ms,
           createdAt: clip.created_at.toISOString(),
+          canEdit: canMutate(request, clip.id, hashById.get(clip.id) ?? null),
           ...tagFields(clip),
         };
       }),
     );
 
-    return NextResponse.json({ recordings });
+    return NextResponse.json({ recordings, admin: isAdmin(request) });
   }
 
   const west = Number(request.nextUrl.searchParams.get("west"));
@@ -172,6 +192,17 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const limited = allowSave(clientIp(request));
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "Too many recordings from this network. Try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limited.retryAfterSec) },
+      },
+    );
+  }
+
   const form = await request.formData();
   const file = form.get("audio");
   const lat = Number(form.get("lat"));
@@ -181,15 +212,21 @@ export async function POST(request: NextRequest) {
   if (!(file instanceof File) || !Number.isFinite(lat) || !Number.isFinite(lng)) {
     return NextResponse.json({ error: "audio, lat and lng are required" }, { status: 400 });
   }
-  if (!Number.isFinite(durationMs) || durationMs <= 0 || durationMs > MAX_DURATION_MS) {
+  const duration = Number.isFinite(durationMs)
+    ? Math.min(MAX_DURATION_MS, Math.max(1, Math.round(durationMs)))
+    : 0;
+  if (duration <= 0 || duration > MAX_DURATION_MS) {
     return NextResponse.json({ error: "duration must be between 1 ms and 30 s" }, { status: 400 });
   }
   if (file.size > MAX_AUDIO_BYTES) {
     return NextResponse.json({ error: "file too large" }, { status: 413 });
   }
+  if (file.size < 32) {
+    return NextResponse.json({ error: "audio file is empty" }, { status: 400 });
+  }
 
-  const mime = baseMime(file.type || "audio/webm");
-  if (!ALLOWED_MIME.has(mime)) {
+  const mime = mimeFromUpload(file);
+  if (!mime) {
     return NextResponse.json({ error: "unsupported audio type" }, { status: 415 });
   }
 
@@ -202,39 +239,50 @@ export async function POST(request: NextRequest) {
 
   const cell = latLngToCell(lat, lng);
   const id = crypto.randomUUID();
+  const editToken = newEditToken();
   const filename = `${id}.${extensionForMime(mime)}`;
   await mkdir(AUDIO_ROOT, { recursive: true });
   const filePath = path.join(/* turbopackIgnore: true */ AUDIO_ROOT, filename);
   await writeFile(filePath, Buffer.from(await file.arrayBuffer()));
 
   const relativePath = `data/recordings/${filename}`;
-  await sql`
-    INSERT INTO recordings (
-      id, cell_x, cell_y, duration_ms, mime, file_path, tags_status,
-      device_user_agent, device_browser, device_os, mic_label, sample_rate
-    )
-    VALUES (
-      ${id}::uuid,
-      ${cell.x},
-      ${cell.y},
-      ${Math.round(durationMs)},
-      ${mime},
-      ${relativePath},
-      'pending',
-      ${userAgent},
-      ${browser},
-      ${os},
-      ${micLabel},
-      ${sampleRate}
-    )
-  `;
+  try {
+    await sql`
+      INSERT INTO recordings (
+        id, cell_x, cell_y, duration_ms, mime, file_path, tags_status,
+        device_user_agent, device_browser, device_os, mic_label, sample_rate,
+        edit_token_hash
+      )
+      VALUES (
+        ${id}::uuid,
+        ${cell.x},
+        ${cell.y},
+        ${duration},
+        ${mime},
+        ${relativePath},
+        'pending',
+        ${userAgent},
+        ${browser},
+        ${os},
+        ${micLabel},
+        ${sampleRate},
+        ${hashToken(editToken)}
+      )
+    `;
+  } catch (error) {
+    await unlink(filePath).catch(() => undefined);
+    throw error;
+  }
 
   after(() => analyzeRecording(id, filename));
 
-  return NextResponse.json({
+  const response = NextResponse.json({
     id,
     cell,
     crs: "EPSG:2056",
     tagsStatus: "pending",
+    canEdit: true,
   });
+  grantEditCookie(request, response, id, editToken);
+  return response;
 }

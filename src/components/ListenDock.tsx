@@ -13,15 +13,20 @@ export type MapClip = {
   tagsStatus: string;
   playbackGain: number;
   device: string | null;
+  canEdit?: boolean;
 };
 
 type Props = {
   clips: MapClip[];
   onClose: () => void;
+  onDeleted?: (id: string) => void;
 };
 
 function formatClock(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds));
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    return "0:00";
+  }
+  const safe = Math.floor(seconds);
   const mm = Math.floor(safe / 60);
   const ss = safe % 60;
   return `${mm}:${String(ss).padStart(2, "0")}`;
@@ -41,7 +46,7 @@ function recordingsTitle(count: number): string {
   return count === 1 ? "1 recording" : `${count} recordings`;
 }
 
-export function ListenDock({ clips, onClose }: Props) {
+export function ListenDock({ clips, onClose, onDeleted }: Props) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -49,6 +54,7 @@ export function ListenDock({ clips, onClose }: Props) {
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [editedTags, setEditedTags] = useState<Record<string, Tag[]>>({});
+  const [deleting, setDeleting] = useState(false);
 
   const clip = clips[index];
   const clipId = clip?.id;
@@ -65,20 +71,25 @@ export function ListenDock({ clips, onClose }: Props) {
     }
     setError(null);
     setCurrent(0);
+    setDuration(0);
+    setPlaying(false);
     audio.src = `/api/recordings/${clipId}/audio`;
     applyPlaybackGain(audio, playbackGain);
-    const play = audio.play();
-    if (play) {
-      void play.catch(() => {
-        setError("Could not play this recording.");
-        setPlaying(false);
-      });
-    }
 
-    const onPlay = () => setPlaying(true);
+    const onPlay = () => {
+      setError(null);
+      setPlaying(true);
+    };
     const onPause = () => setPlaying(false);
     const onTime = () => setCurrent(audio.currentTime);
-    const onMeta = () => setDuration(audio.duration || 0);
+    const onMeta = () => {
+      const next = audio.duration;
+      setDuration(Number.isFinite(next) && next > 0 ? next : 0);
+    };
+    const onFail = () => {
+      setError("Could not play this recording.");
+      setPlaying(false);
+    };
     const onEnded = () => {
       if (index < clips.length - 1) {
         setIndex((value) => value + 1);
@@ -90,6 +101,8 @@ export function ListenDock({ clips, onClose }: Props) {
     audio.addEventListener("pause", onPause);
     audio.addEventListener("timeupdate", onTime);
     audio.addEventListener("loadedmetadata", onMeta);
+    audio.addEventListener("durationchange", onMeta);
+    audio.addEventListener("error", onFail);
     audio.addEventListener("ended", onEnded);
     return () => {
       audio.pause();
@@ -97,6 +110,8 @@ export function ListenDock({ clips, onClose }: Props) {
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("timeupdate", onTime);
       audio.removeEventListener("loadedmetadata", onMeta);
+      audio.removeEventListener("durationchange", onMeta);
+      audio.removeEventListener("error", onFail);
       audio.removeEventListener("ended", onEnded);
     };
   }, [clipId, playbackGain, clips.length, index]);
@@ -111,14 +126,21 @@ export function ListenDock({ clips, onClose }: Props) {
       return;
     }
     if (audio.paused) {
-      void audio.play();
+      void audio.play().catch(() => {
+        setError("Could not play this recording.");
+        setPlaying(false);
+      });
     } else {
       audio.pause();
     }
   };
 
   const length =
-    duration > 0 ? duration : clip.durationMs ? clip.durationMs / 1000 : 0;
+    Number.isFinite(duration) && duration > 0
+      ? duration
+      : clip.durationMs && clip.durationMs > 0
+        ? clip.durationMs / 1000
+        : 0;
 
   return (
     <div className="rounded-xl bg-white p-3 shadow-sm ring-1 ring-zinc-200">
@@ -155,6 +177,30 @@ export function ListenDock({ clips, onClose }: Props) {
             Next
           </button>
         ) : null}
+        {clip.canEdit ? (
+          <button
+            type="button"
+            className="rounded-md border border-red-200 px-3 py-2 text-red-700 disabled:opacity-50"
+            disabled={deleting}
+            onClick={() => {
+              if (!window.confirm("Delete this recording?")) {
+                return;
+              }
+              setDeleting(true);
+              void fetch(`/api/recordings/${clip.id}`, { method: "DELETE" })
+                .then((response) => {
+                  if (!response.ok) {
+                    throw new Error();
+                  }
+                  onDeleted?.(clip.id);
+                })
+                .catch(() => setError("Could not delete this recording."))
+                .finally(() => setDeleting(false));
+            }}
+          >
+            {deleting ? "Deleting…" : "Delete"}
+          </button>
+        ) : null}
         <span className="ml-auto text-xs text-zinc-500">
           {formatClock(current)} / {formatClock(length)}
         </span>
@@ -163,6 +209,7 @@ export function ListenDock({ clips, onClose }: Props) {
         recordingId={clip.id}
         tags={editedTags[clip.id] ?? clip.tags}
         status={clip.tagsStatus}
+        canEdit={Boolean(clip.canEdit)}
         onChange={(tags) => setEditedTags((value) => ({ ...value, [clip.id]: tags }))}
       />
       {clips.length > 1 ? (

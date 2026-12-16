@@ -51,6 +51,11 @@ export function useRecorder() {
   const start = useCallback(async () => {
     reset();
     try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        setError("This browser cannot record audio. Try Chrome or Firefox.");
+        setState("idle");
+        return;
+      }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const track = stream.getAudioTracks()[0];
       const settings = track?.getSettings();
@@ -59,10 +64,17 @@ export function useRecorder() {
         micLabel: track?.label || null,
         sampleRate: settings?.sampleRate ?? null,
       });
-      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : "audio/webm";
-      const recorder = new MediaRecorder(stream, { mimeType: mime });
+      const mime =
+        [
+          "audio/webm;codecs=opus",
+          "audio/webm",
+          "audio/mp4",
+          "audio/ogg;codecs=opus",
+          "audio/ogg",
+        ].find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
+      const recorder = mime
+        ? new MediaRecorder(stream, { mimeType: mime })
+        : new MediaRecorder(stream);
       mediaRef.current = recorder;
       startedAtRef.current = Date.now();
       setElapsedMs(0);
@@ -75,8 +87,15 @@ export function useRecorder() {
       };
       recorder.onstop = () => {
         stream.getTracks().forEach((track) => track.stop());
-        const duration = Date.now() - startedAtRef.current;
-        const recorded = new Blob(chunksRef.current, { type: recorder.mimeType });
+        const duration = Math.max(1, Date.now() - startedAtRef.current);
+        const type = recorder.mimeType || mime || "audio/webm";
+        const recorded = new Blob(chunksRef.current, { type: type.split(";")[0] });
+        if (recorded.size < 32) {
+          setError("Nothing was captured. Check the microphone and try again.");
+          setState("idle");
+          clearTimer();
+          return;
+        }
         const url = URL.createObjectURL(recorded);
         previewUrlRef.current = url;
         setElapsedMs(duration);
@@ -94,8 +113,15 @@ export function useRecorder() {
           recorder.stop();
         }
       }, 200);
-    } catch {
-      setError("Microphone permission is required to record.");
+    } catch (error) {
+      const name = error instanceof DOMException ? error.name : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        setError("Microphone permission is required to record.");
+      } else if (name === "NotFoundError") {
+        setError("No microphone found.");
+      } else {
+        setError("Could not start recording in this browser.");
+      }
       setState("idle");
     }
   }, [reset]);

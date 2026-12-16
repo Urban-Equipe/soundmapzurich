@@ -11,7 +11,7 @@ const WATER_LINE = "#8eb4cc";
 const ROAD_LINE = "#e4e4e4";
 const ROAD_CASING = "#d8d8d8";
 const PARK_FILL = "#cdd6cc";
-export const EXPLORE_PITCH = 52;
+export const EXPLORE_PITCH = 60;
 
 const WATER_LAYERS = ["water", "water_stream", "water_river"] as const;
 const PARK_LAYERS = ["landuse_park", "landuse_urban_green", "landuse_zoo"] as const;

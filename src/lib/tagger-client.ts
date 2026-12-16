@@ -19,7 +19,8 @@ export async function analyzeRecording(id: string, filename: string): Promise<vo
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) {
-      throw new Error(`tagger responded ${response.status}`);
+      const detail = await response.text().catch(() => "");
+      throw new Error(`tagger responded ${response.status} ${detail}`.trim());
     }
     const result = (await response.json()) as AnalyzeResult;
     const tags = result.tags.filter(isTag);

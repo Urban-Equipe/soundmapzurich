@@ -25,6 +25,7 @@ export type ArchiveClip = {
   tags: Tag[];
   playbackGain: number;
   device: string | null;
+  canEdit?: boolean;
 };
 
 type Props = {
@@ -339,7 +340,7 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
             {section.items.map((clip) => {
               const parts = zurichParts(clip.createdAt);
               return (
-                <li key={clip.id}>
+                <li key={clip.id} className="archive__item">
                   <button
                     type="button"
                     className={`archive__row ${
@@ -368,6 +369,31 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
                       ) : null}
                     </span>
                   </button>
+                  {clip.canEdit ? (
+                    <button
+                      type="button"
+                      className="archive__delete"
+                      onClick={() => {
+                        if (!window.confirm("Delete this recording?")) {
+                          return;
+                        }
+                        void fetch(`/api/recordings/${clip.id}`, {
+                          method: "DELETE",
+                        }).then((response) => {
+                          if (!response.ok) {
+                            setError("Could not delete this recording.");
+                            return;
+                          }
+                          setClips(
+                            (list) =>
+                              list?.filter((item) => item.id !== clip.id) ?? [],
+                          );
+                        });
+                      }}
+                    >
+                      Delete
+                    </button>
+                  ) : null}
                 </li>
               );
             })}

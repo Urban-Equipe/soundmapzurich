@@ -22,8 +22,8 @@ export default function AboutPage() {
         <section>
           <h2>Map</h2>
           <p>
-            The map is the home of the project. It is cropped to Zurich, with a
-            light tilt, sage parks, teal water, and slightly darker grey streets.
+            The map is the home of the project. It is cropped to Zurich, with an
+            isometric north view, sage parks, teal water, and slightly darker grey streets.
             Place names outside the municipality are hidden.
           </p>
           <p>
@@ -65,9 +65,8 @@ export default function AboutPage() {
             silent when nothing is nearby.
           </p>
           <p>
-            The map tilts further, the pin breathes, Rec recedes, and the
-            masthead rule turns teal. Click Explore again to leave. Rec and
-            listening on a cell close Explore.
+            The map tilts further, the pin breathes, and Rec recedes. Click
+            Explore again to leave. Rec and listening on a cell close Explore.
           </p>
         </section>
 

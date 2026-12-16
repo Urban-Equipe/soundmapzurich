@@ -3,14 +3,28 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export function SiteMasthead({ explore = false }: { explore?: boolean }) {
+export function SiteMasthead({
+  explore = false,
+  overlay = false,
+}: {
+  explore?: boolean;
+  overlay?: boolean;
+}) {
   const pathname = usePathname();
   const onArchive = pathname.startsWith("/archive");
   const onMap = pathname === "/";
   const onAbout = pathname.startsWith("/about");
 
+  const classes = [
+    "masthead",
+    overlay ? "masthead--overlay" : "",
+    explore ? "masthead--explore" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <header className={explore ? "masthead masthead--explore" : "masthead"}>
+    <header className={classes}>
       <div className="masthead__row">
         <h1 className="masthead__mark">
           <Link
@@ -33,9 +47,6 @@ export function SiteMasthead({ explore = false }: { explore?: boolean }) {
           </Link>
         </nav>
       </div>
-      <p className="masthead__tag">
-        An archival sound project mapping the soundscapes of Zurich
-      </p>
     </header>
   );
 }

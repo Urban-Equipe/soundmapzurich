@@ -5,12 +5,14 @@ import { basemapStyleUrl, isInMapBounds, mapConfig } from "@/lib/map-config";
 import { attachOccupiedCells, type OccupiedCell } from "@/lib/meter-grid-layer";
 import { ListenDock, type MapClip } from "@/components/ListenDock";
 import { RecordDock, type AddressPlace } from "@/components/RecordDock";
+import { MapTools } from "@/components/MapTools";
 import { SiteMasthead } from "@/components/SiteMasthead";
 import { WavePin } from "@/components/WavePin";
 import { useExploreMix } from "@/hooks/useExploreMix";
 import { cellCenter } from "@/lib/grid";
 import type { ExploreSource } from "@/lib/explore-mix";
 import { applyMapLook, EXPLORE_PITCH } from "@/lib/explore-map";
+import { applyMapLayer, type MapLayerId } from "@/lib/map-layers";
 import type { StyleSpecification } from "maplibre-gl";
 
 let pmtilesRegistered = false;
@@ -41,8 +43,12 @@ export function MapView() {
   const [pin, setPin] = useState(mapConfig.center);
   const [occupied, setOccupied] = useState<OccupiedCell[]>([]);
   const [exploreToast, setExploreToast] = useState(false);
+  const [layer, setLayer] = useState<MapLayerId>("map");
+  const [mapReady, setMapReady] = useState(false);
   const exploreRef = useRef(false);
+  const layerRef = useRef(layer);
   exploreRef.current = explore;
+  layerRef.current = layer;
 
   useEffect(() => {
     window.sessionStorage.removeItem("soundmap-chrome");
@@ -73,8 +79,12 @@ export function MapView() {
       const map = new maplibregl.Map({
         container,
         style: style as unknown as StyleSpecification,
-        center: [mapConfig.center.lng, mapConfig.center.lat],
-        zoom: mapConfig.zoom,
+        bounds: mapConfig.cityBounds,
+        fitBoundsOptions: {
+          padding: { top: 28, bottom: 8, left: 8, right: 8 },
+          pitch: mapConfig.pitch,
+          bearing: mapConfig.bearing,
+        },
         minZoom: mapConfig.minZoom,
         maxZoom: mapConfig.maxZoom,
         pitch: mapConfig.pitch,
@@ -84,17 +94,23 @@ export function MapView() {
         renderWorldCopies: false,
         attributionControl: { compact: true },
       });
-      map.addControl(
-        new maplibregl.NavigationControl({
-          showCompass: false,
-          visualizePitch: true,
-        }),
-        "top-right",
-      );
       map.once("load", () => {
         map.setPitch(mapConfig.pitch);
         map.setBearing(mapConfig.bearing);
+        map.fitBounds(mapConfig.cityBounds, {
+          padding: { top: 28, bottom: 8, left: 8, right: 8 },
+          pitch: mapConfig.pitch,
+          bearing: mapConfig.bearing,
+          duration: 0,
+        });
+        const fitted = map.getZoom();
+        if (Number.isFinite(fitted)) {
+          map.setZoom(fitted + 0.65);
+          map.setMinZoom(Math.max(mapConfig.minZoom, map.getZoom() - 0.06));
+        }
         applyMapLook(map);
+        applyMapLayer(map, layerRef.current);
+        setMapReady(true);
       });
       mapRef.current = map;
 
@@ -139,6 +155,7 @@ export function MapView() {
 
     return () => {
       cancelled = true;
+      setMapReady(false);
       detachCells?.();
       markerRef.current?.remove();
       markerRef.current = null;
@@ -146,6 +163,14 @@ export function MapView() {
       mapRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) {
+      return;
+    }
+    applyMapLayer(map, layer);
+  }, [layer, mapReady]);
 
   const goTo = (lat: number, lng: number): string | null => {
     if (!isInMapBounds(lat, lng)) {
@@ -272,17 +297,32 @@ export function MapView() {
         <WavePin />
       </div>
       <div className="explore-veil" aria-hidden="true" />
-      <SiteMasthead explore={explore} />
+      <SiteMasthead overlay explore={explore} />
+      <MapTools
+        map={mapReady ? mapRef.current : null}
+        layer={layer}
+        onLayer={setLayer}
+      />
       {exploreToast ? (
         <p className="explore-toast">Explore mode — drag the pin.</p>
       ) : null}
 
       {clips && clips.length > 0 ? (
         <div className="pointer-events-auto absolute bottom-4 left-1/2 z-50 w-[min(24rem,calc(100%-1.5rem))] -translate-x-1/2">
-          <ListenDock clips={clips} onClose={() => setClips(null)} />
+          <ListenDock
+            clips={clips}
+            onClose={() => setClips(null)}
+            onDeleted={(id) => {
+              refreshRef.current();
+              setClips((list) => {
+                const next = (list ?? []).filter((clip) => clip.id !== id);
+                return next.length > 0 ? next : null;
+              });
+            }}
+          />
         </div>
       ) : recordOpen ? (
-        <div className="pointer-events-auto absolute bottom-4 left-1/2 z-50 w-[min(24rem,calc(100%-1.5rem))] -translate-x-1/2">
+        <div className="pointer-events-auto absolute bottom-4 left-1/2 z-[60] w-[min(24rem,calc(100%-1.5rem))] -translate-x-1/2">
           <RecordDock {...recordProps} />
         </div>
       ) : null}

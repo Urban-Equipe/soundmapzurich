@@ -1,9 +1,18 @@
 export const TAG_VOCAB = [
   "traffic",
   "train/tram",
-  "people",
-  "kids",
-  "natural",
+  "aircraft",
+  "boats",
+  "humans",
+  "animals",
+  "wind",
+  "rain",
+  "water",
+  "vegetation",
+  "bells",
+  "construction",
+  "emergency",
+  "music",
   "mechanical",
 ] as const;
 
@@ -12,9 +21,18 @@ export type Tag = (typeof TAG_VOCAB)[number];
 export const TAG_LABELS: Record<Tag, string> = {
   traffic: "Traffic",
   "train/tram": "Train / tram",
-  people: "People",
-  kids: "Kids",
-  natural: "Natural",
+  aircraft: "Aircraft",
+  boats: "Boats",
+  humans: "Humans",
+  animals: "Animals",
+  wind: "Wind",
+  rain: "Rain",
+  water: "Water",
+  vegetation: "Vegetation",
+  bells: "Bells",
+  construction: "Construction",
+  emergency: "Emergency",
+  music: "Music",
   mechanical: "Mechanical",
 };
 
