@@ -3,35 +3,49 @@
 import { useEffect, useRef } from "react";
 import {
   EXPLORE_BED_GAIN,
+  EXPLORE_BED_HP_HZ,
+  EXPLORE_BED_LP_HZ,
   mixAtListener,
   type ExploreSource,
 } from "@/lib/explore-mix";
 
+const buffers = new Map<string, AudioBuffer>();
+const FADE_SEC = 0.08;
+
 type Slot = {
   id: string | null;
-  audio: HTMLAudioElement;
-  source: MediaElementAudioSourceNode;
   gain: GainNode;
+  stopLoop: (() => void) | null;
 };
 
 function startBed(context: AudioContext, dest: AudioNode) {
   const length = context.sampleRate * 4;
   const buffer = context.createBuffer(1, length, context.sampleRate);
   const data = buffer.getChannelData(0);
-  let last = 0;
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
   for (let i = 0; i < length; i += 1) {
-    last = (last + (Math.random() * 2 - 1) * 0.02) * 0.98;
-    data[i] = last * 2.4;
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99765 * b0 + white * 0.099046;
+    b1 = 0.963 * b1 + white * 0.2965164;
+    b2 = 0.57 * b2 + white * 1.0526913;
+    data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.05;
   }
   const noise = context.createBufferSource();
   noise.buffer = buffer;
   noise.loop = true;
-  const filter = context.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 380;
+  const highpass = context.createBiquadFilter();
+  highpass.type = "highpass";
+  highpass.frequency.value = EXPLORE_BED_HP_HZ;
+  highpass.Q.value = 0.7;
+  const lowpass = context.createBiquadFilter();
+  lowpass.type = "lowpass";
+  lowpass.frequency.value = EXPLORE_BED_LP_HZ;
+  lowpass.Q.value = 0.7;
   const gain = context.createGain();
   gain.gain.value = EXPLORE_BED_GAIN;
-  noise.connect(filter).connect(gain).connect(dest);
+  noise.connect(highpass).connect(lowpass).connect(gain).connect(dest);
   noise.start();
   return { noise, gain };
 }
@@ -43,15 +57,63 @@ function ramp(gain: GainNode, value: number, context: AudioContext) {
   gain.gain.linearRampToValueAtTime(Math.max(0, value), now + 0.12);
 }
 
+async function loadBuffer(context: AudioContext, id: string): Promise<AudioBuffer> {
+  const cached = buffers.get(id);
+  if (cached) {
+    return cached;
+  }
+  const response = await fetch(`/api/recordings/${id}/audio`);
+  const bytes = await response.arrayBuffer();
+  const decoded = await context.decodeAudioData(bytes.slice(0));
+  buffers.set(id, decoded);
+  return decoded;
+}
+
+function playSeamless(
+  context: AudioContext,
+  buffer: AudioBuffer,
+  dest: AudioNode,
+): () => void {
+  const fade = Math.min(FADE_SEC, buffer.duration / 5);
+  const period = Math.max(buffer.duration - fade, 0.2);
+  let stopped = false;
+  let timer = 0;
+  let next = context.currentTime + 0.03;
+
+  const spawn = () => {
+    if (stopped) {
+      return;
+    }
+    const src = context.createBufferSource();
+    src.buffer = buffer;
+    const grain = context.createGain();
+    src.connect(grain).connect(dest);
+    const t0 = Math.max(next, context.currentTime + 0.01);
+    const tFadeIn = t0 + fade;
+    const tFadeOut = t0 + buffer.duration - fade;
+    const tEnd = t0 + buffer.duration;
+    grain.gain.setValueAtTime(0, t0);
+    grain.gain.linearRampToValueAtTime(1, tFadeIn);
+    grain.gain.setValueAtTime(1, tFadeOut);
+    grain.gain.linearRampToValueAtTime(0, tEnd);
+    src.start(t0);
+    src.stop(tEnd + 0.02);
+    next = t0 + period;
+    const waitMs = Math.max(40, (next - context.currentTime - 0.12) * 1000);
+    timer = window.setTimeout(spawn, waitMs);
+  };
+  spawn();
+  return () => {
+    stopped = true;
+    window.clearTimeout(timer);
+  };
+}
+
 export function useExploreMix(
   enabled: boolean,
   listener: { lat: number; lng: number },
   sources: ExploreSource[],
 ) {
-  const listenerRef = useRef(listener);
-  const sourcesRef = useRef(sources);
-  listenerRef.current = listener;
-  sourcesRef.current = sources;
   const engineRef = useRef<{
     context: AudioContext;
     compressor: DynamicsCompressorNode;
@@ -64,10 +126,7 @@ export function useExploreMix(
       const engine = engineRef.current;
       engineRef.current = null;
       if (engine) {
-        engine.slots.forEach((slot) => {
-          slot.audio.pause();
-          slot.audio.src = "";
-        });
+        engine.slots.forEach((slot) => slot.stopLoop?.());
         engine.bed.noise.stop();
         void engine.context.close();
       }
@@ -76,18 +135,14 @@ export function useExploreMix(
 
     const context = new AudioContext();
     const compressor = context.createDynamicsCompressor();
-    compressor.threshold.value = -18;
-    compressor.ratio.value = 4;
+    compressor.threshold.value = -22;
+    compressor.ratio.value = 3;
     compressor.connect(context.destination);
     const slots: Slot[] = [0, 1, 2].map(() => {
-      const audio = new Audio();
-      audio.loop = true;
-      audio.preload = "auto";
-      const source = context.createMediaElementSource(audio);
       const gain = context.createGain();
       gain.gain.value = 0;
-      source.connect(gain).connect(compressor);
-      return { id: null, audio, source, gain };
+      gain.connect(compressor);
+      return { id: null, gain, stopLoop: null };
     });
     const bed = startBed(context, compressor);
     engineRef.current = { context, compressor, slots, bed };
@@ -95,10 +150,7 @@ export function useExploreMix(
 
     return () => {
       engineRef.current = null;
-      slots.forEach((slot) => {
-        slot.audio.pause();
-        slot.audio.src = "";
-      });
+      slots.forEach((slot) => slot.stopLoop?.());
       bed.noise.stop();
       void context.close();
     };
@@ -115,11 +167,9 @@ export function useExploreMix(
       if (slot.id && !wanted.has(slot.id)) {
         ramp(slot.gain, 0, engine.context);
         slot.id = null;
-        window.setTimeout(() => {
-          if (slot.id === null) {
-            slot.audio.pause();
-          }
-        }, 160);
+        const stop = slot.stopLoop;
+        slot.stopLoop = null;
+        window.setTimeout(() => stop?.(), 160);
       }
     }
     for (const voice of voices) {
@@ -131,16 +181,19 @@ export function useExploreMix(
         continue;
       }
       if (slot.id !== voice.id) {
+        slot.stopLoop?.();
+        slot.stopLoop = null;
         slot.id = voice.id;
-        slot.audio.src = `/api/recordings/${voice.id}/audio`;
-        const start = () => {
-          if (!Number.isFinite(slot.audio.duration) || slot.audio.duration <= 0) {
-            return;
-          }
-          slot.audio.currentTime = Math.random() * slot.audio.duration;
-        };
-        slot.audio.onloadedmetadata = start;
-        void slot.audio.play().catch(() => undefined);
+        const assigned = slot;
+        const id = voice.id;
+        void loadBuffer(engine.context, id)
+          .then((buffer) => {
+            if (assigned.id !== id || !engineRef.current) {
+              return;
+            }
+            assigned.stopLoop = playSeamless(engine.context, buffer, assigned.gain);
+          })
+          .catch(() => undefined);
       }
       ramp(slot.gain, voice.gain, engine.context);
     }

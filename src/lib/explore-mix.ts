@@ -2,7 +2,10 @@ import { metresBetween } from "@/lib/grid";
 
 export const EXPLORE_RADIUS_M = 80;
 export const EXPLORE_MAX_VOICES = 3;
-export const EXPLORE_BED_GAIN = 0.12;
+export const EXPLORE_BED_GAIN = 0.05;
+/** Street clips sit around 200 Hz–2 kHz (centroid ~1.7 kHz); keep the bed out of the rumble. */
+export const EXPLORE_BED_HP_HZ = 260;
+export const EXPLORE_BED_LP_HZ = 2200;
 export const EXPLORE_MIN_M = 6;
 
 export type ExploreSource = {

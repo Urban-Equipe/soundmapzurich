@@ -60,8 +60,9 @@ export default function AboutPage() {
           <p>
             Explore turns the pin into a listener. Drag it through the city:
             up to three nearest recordings within 80 metres mix together, fading
-            with distance. A quiet brown-noise bed keeps the city from going
-            silent when nothing is nearby.
+            with distance. Clips overlap so they loop without a click. A quiet
+            mid-range bed, matched to the street recordings, keeps the city
+            from going silent when nothing is nearby.
           </p>
           <p>
             The map tilts further, the pin breathes, and Rec recedes. Click
