@@ -1,9 +1,11 @@
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** Walks the city: a handful per hour, not a dump. */
+/** Walks the city: a handful per hour, not a dump. Signed-in is a year-long walk. */
 export const SAVE_LIMIT_HOUR = 8;
 export const SAVE_LIMIT_DAY = 24;
+export const SAVE_LIMIT_HOUR_USER = 40;
+export const SAVE_LIMIT_DAY_USER = 200;
 
 type Hit = { at: number };
 
@@ -17,11 +19,16 @@ export function clientIp(request: Request): string {
   return request.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
-export function allowSave(ip: string): { ok: true } | { ok: false; retryAfterSec: number } {
+export function allowSave(
+  ip: string,
+  signedIn = false,
+): { ok: true } | { ok: false; retryAfterSec: number } {
+  const hourCap = signedIn ? SAVE_LIMIT_HOUR_USER : SAVE_LIMIT_HOUR;
+  const dayCap = signedIn ? SAVE_LIMIT_DAY_USER : SAVE_LIMIT_DAY;
   const now = Date.now();
   const list = (hits.get(ip) ?? []).filter((hit) => now - hit.at < DAY_MS);
   const hourCount = list.filter((hit) => now - hit.at < HOUR_MS).length;
-  if (hourCount >= SAVE_LIMIT_HOUR) {
+  if (hourCount >= hourCap) {
     const oldestHour = list.find((hit) => now - hit.at < HOUR_MS);
     const retryAfterSec = oldestHour
       ? Math.ceil((HOUR_MS - (now - oldestHour.at)) / 1000)
@@ -29,7 +36,7 @@ export function allowSave(ip: string): { ok: true } | { ok: false; retryAfterSec
     hits.set(ip, list);
     return { ok: false, retryAfterSec };
   }
-  if (list.length >= SAVE_LIMIT_DAY) {
+  if (list.length >= dayCap) {
     const oldest = list[0];
     const retryAfterSec = oldest
       ? Math.ceil((DAY_MS - (now - oldest.at)) / 1000)

@@ -14,6 +14,7 @@ export type MapClip = {
   playbackGain: number;
   device: string | null;
   canEdit?: boolean;
+  mine?: boolean;
 };
 
 type Props = {
@@ -177,6 +178,14 @@ export function ListenDock({ clips, onClose, onDeleted }: Props) {
           >
             Next
           </button>
+        ) : null}
+        {clip.canEdit ? (
+          <a
+            className="rounded-md border border-zinc-200 px-3 py-2"
+            href={`/api/recordings/${clip.id}/audio?download=1`}
+          >
+            Download
+          </a>
         ) : null}
         {clip.canEdit ? (
           <button

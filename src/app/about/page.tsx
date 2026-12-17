@@ -78,6 +78,9 @@ export default function AboutPage() {
             Group by none, Stadtkreis, date, or time. Each row shows when it
             was made, the reverse-geocoded address, the Kreis, the device, and
             tags. Play a row to hear it at the same playback level as the map.
+            An optional account on Archive keeps your clips together across
+            devices so you can filter Mine and download them. The map itself
+            stays public; nobody has to sign in to record or listen.
           </p>
         </section>
 

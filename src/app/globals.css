@@ -308,6 +308,50 @@ body {
   background: transparent;
 }
 
+.account-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.65rem 0.85rem;
+  margin: 0 0 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid #ececec;
+}
+
+.account-bar label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: #5c5c5c;
+  font-size: 0.72rem;
+}
+
+.account-bar input {
+  min-width: 12rem;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid #d4d4d4;
+  background: #fff;
+  color: #1d1d1b;
+  font-size: 0.9rem;
+}
+
+.account-bar button,
+.account-bar__link {
+  padding: 0.4rem 0.65rem;
+  border: 1px solid #d4d4d4;
+  background: #fff;
+  color: #1d1d1b;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.account-bar__status {
+  flex: 1 1 12rem;
+  margin: 0;
+  color: #5c5c5c;
+  font-size: 0.85rem;
+}
+
 .archive__row {
   display: grid;
   grid-template-columns: 4rem 1fr;

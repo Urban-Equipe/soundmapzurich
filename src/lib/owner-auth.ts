@@ -3,6 +3,7 @@ import type { NextRequest, NextResponse } from "next/server";
 
 const EDITS_COOKIE = "sono-edits";
 const ADMIN_COOKIE = "sono-admin";
+const USER_COOKIE = "sono-user";
 const MAX_OWNED = 80;
 
 function secret(): string {
@@ -138,12 +139,57 @@ export function checkAdminPassword(password: string): boolean {
   return timingSafeEqual(a, b);
 }
 
+export function sessionUserId(request: NextRequest): string | null {
+  const raw = request.cookies.get(USER_COOKIE)?.value;
+  if (!raw) {
+    return null;
+  }
+  const split = raw.lastIndexOf(".");
+  if (split < 1) {
+    return null;
+  }
+  const id = raw.slice(0, split);
+  const mac = raw.slice(split + 1);
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !verify(id, mac)) {
+    return null;
+  }
+  return id;
+}
+
+export function grantUserCookie(response: NextResponse, userId: string) {
+  const mac = sign(userId);
+  if (!mac) {
+    return;
+  }
+  response.cookies.set(USER_COOKIE, `${userId}.${mac}`, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 400,
+    secure: process.env.NODE_ENV === "production",
+  });
+}
+
+export function clearUserCookie(response: NextResponse) {
+  response.cookies.set(USER_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
+}
+
 export function canMutate(
   request: NextRequest,
   id: string,
   editTokenHash: string | null,
+  ownerUserId: string | null = null,
 ): boolean {
   if (isAdmin(request)) {
+    return true;
+  }
+  const signedIn = sessionUserId(request);
+  if (signedIn && ownerUserId && signedIn === ownerUserId) {
     return true;
   }
   if (!editTokenHash) {

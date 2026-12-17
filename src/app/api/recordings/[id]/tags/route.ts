@@ -19,13 +19,13 @@ export async function PATCH(
   }
   const chosen = [...new Set(tags as string[])];
 
-  const owner = await sql<{ edit_token_hash: string | null }[]>`
-    SELECT edit_token_hash FROM recordings WHERE id = ${id}::uuid
+  const owner = await sql<{ edit_token_hash: string | null; user_id: string | null }[]>`
+    SELECT edit_token_hash, user_id::text FROM recordings WHERE id = ${id}::uuid
   `;
   if (!owner[0]) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
-  if (!canMutate(request, id, owner[0].edit_token_hash)) {
+  if (!canMutate(request, id, owner[0].edit_token_hash, owner[0].user_id)) {
     return NextResponse.json({ error: "not allowed" }, { status: 403 });
   }
 

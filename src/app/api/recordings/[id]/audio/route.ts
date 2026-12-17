@@ -21,10 +21,11 @@ export async function GET(
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
+  const asDownload = request.nextUrl.searchParams.get("download") === "1";
   const playable = path.join(/* turbopackIgnore: true */ AUDIO_ROOT, `${id}.m4a`);
   try {
     const body = await readFile(playable);
-    return rangedResponse(request, body, "audio/mp4");
+    return rangedResponse(request, body, "audio/mp4", asDownload, `${id}.m4a`);
   } catch {
     /* Serve the original upload if the AAC copy is not ready yet. */
   }
@@ -33,16 +34,26 @@ export async function GET(
     ? row.file_path
     : path.join(/* turbopackIgnore: true */ process.cwd(), row.file_path);
   const body = await readFile(original);
-  return rangedResponse(request, body, row.mime || "audio/webm");
+  const ext = path.extname(original) || ".webm";
+  return rangedResponse(request, body, row.mime || "audio/webm", asDownload, `${id}${ext}`);
 }
 
-function rangedResponse(request: NextRequest, body: Buffer, mime: string) {
+function rangedResponse(
+  request: NextRequest,
+  body: Buffer,
+  mime: string,
+  asDownload = false,
+  filename = "recording",
+) {
   const size = body.byteLength;
-  const headers = {
+  const headers: Record<string, string> = {
     "Content-Type": mime,
     "Accept-Ranges": "bytes",
     "Cache-Control": "private, max-age=3600",
   };
+  if (asDownload) {
+    headers["Content-Disposition"] = `attachment; filename="${filename}"`;
+  }
   const range = request.headers.get("range");
   if (!range) {
     return new NextResponse(new Uint8Array(body), {

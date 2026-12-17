@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AccountBar } from "@/components/AccountBar";
 import {
   parseDir,
   parseGroup,
@@ -26,6 +27,7 @@ export type ArchiveClip = {
   playbackGain: number;
   device: string | null;
   canEdit?: boolean;
+  mine?: boolean;
 };
 
 type Props = {
@@ -107,6 +109,8 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
   const [clips, setClips] = useState<ArchiveClip[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [mineOnly, setMineOnly] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -132,7 +136,7 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
         setError("Could not load recordings.");
         setClips([]);
       });
-  }, [from, to]);
+  }, [from, to, reload]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -164,7 +168,7 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
       return [];
     }
     const ordered = clips
-      .filter((clip) => !tag || clip.tags.includes(tag))
+      .filter((clip) => (!tag || clip.tags.includes(tag)) && (!mineOnly || clip.mine))
       .sort((a, b) => compareClips(a, b, sort, dir));
     if (group === "none") {
       return [{ key: "all", label: null as string | null, items: ordered }];
@@ -195,7 +199,7 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
       label,
       items: buckets.get(label) ?? [],
     }));
-  }, [clips, sort, dir, group, tag]);
+  }, [clips, sort, dir, group, tag, mineOnly]);
 
   const pushQuery = (next: {
     from?: string;
@@ -247,6 +251,7 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
   return (
     <div className="archive">
       <audio ref={audioRef} preload="metadata" />
+      <AccountBar onAuth={() => setReload((value) => value + 1)} />
       <form
         className="archive__filters"
         onSubmit={(event) => event.preventDefault()}
@@ -321,11 +326,21 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
             ))}
           </select>
         </label>
+        <label className="archive__field">
+          <input
+            type="checkbox"
+            checked={mineOnly}
+            onChange={(event) => setMineOnly(event.target.checked)}
+          />
+          Mine
+        </label>
       </form>
 
       {error ? <p className="archive__error">{error}</p> : null}
 
-      {clips && clips.length === 0 && !error ? (
+      {clips &&
+      sections.reduce((count, section) => count + section.items.length, 0) === 0 &&
+      !error ? (
         <p className="archive__empty">
           No recordings yet.{" "}
           <Link href="/">Record from the map.</Link>
@@ -370,6 +385,14 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
                       ) : null}
                     </span>
                   </button>
+                  {clip.canEdit ? (
+                    <a
+                      className="archive__delete"
+                      href={`/api/recordings/${clip.id}/audio?download=1`}
+                    >
+                      Download
+                    </a>
+                  ) : null}
                   {clip.canEdit ? (
                     <button
                       type="button"

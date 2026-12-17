@@ -8,6 +8,7 @@ import {
   hashToken,
   isAdmin,
   newEditToken,
+  sessionUserId,
 } from "@/lib/owner-auth";
 import { allowSave, clientIp } from "@/lib/rate-limit";
 import { AUDIO_ROOT } from "@/lib/audio-store";
@@ -68,29 +69,32 @@ export async function GET(request: NextRequest) {
   const cellY = Number(yParam);
   if (xParam !== null && yParam !== null && Number.isInteger(cellX) && Number.isInteger(cellY)) {
     const clips = await sql<
-      ({ id: string; duration_ms: number | null; created_at: Date } & TagColumns)[]
+      ({
+        id: string;
+        duration_ms: number | null;
+        created_at: Date;
+        edit_token_hash: string | null;
+        user_id: string | null;
+      } & TagColumns)[]
     >`
       SELECT id::text, duration_ms, created_at,
         tags_status, tags_suggested, tags_chosen, playback_gain,
-        device_browser, device_os, mic_label, sample_rate
+        device_browser, device_os, mic_label, sample_rate,
+        edit_token_hash, user_id::text
       FROM recordings
       WHERE cell_x = ${cellX} AND cell_y = ${cellY}
       ORDER BY created_at DESC
     `;
-    const hashes = await sql<{ id: string; edit_token_hash: string | null }[]>`
-      SELECT id::text, edit_token_hash FROM recordings
-      WHERE cell_x = ${cellX} AND cell_y = ${cellY}
-    `;
-    const hashById = new Map(hashes.map((row) => [row.id, row.edit_token_hash]));
-    const admin = isAdmin(request);
+    const signedIn = sessionUserId(request);
     return NextResponse.json({
       cell: { x: cellX, y: cellY },
-      admin,
+      admin: isAdmin(request),
       recordings: clips.map((clip) => ({
         id: clip.id,
         durationMs: clip.duration_ms,
         createdAt: clip.created_at.toISOString(),
-        canEdit: canMutate(request, clip.id, hashById.get(clip.id) ?? null),
+        mine: Boolean(signedIn && clip.user_id === signedIn),
+        canEdit: canMutate(request, clip.id, clip.edit_token_hash, clip.user_id),
         ...tagFields(clip),
       })),
     });
@@ -114,11 +118,14 @@ export async function GET(request: NextRequest) {
         cell_y: number;
         duration_ms: number | null;
         created_at: Date;
+        edit_token_hash: string | null;
+        user_id: string | null;
       } & TagColumns)[]
     >`
       SELECT id::text, cell_x, cell_y, duration_ms, created_at,
         tags_status, tags_suggested, tags_chosen, playback_gain,
-        device_browser, device_os, mic_label, sample_rate
+        device_browser, device_os, mic_label, sample_rate,
+        edit_token_hash, user_id::text
       FROM recordings
       WHERE 1 = 1
         ${from ? sql`AND created_at >= (${from}::date AT TIME ZONE 'Europe/Zurich')` : sql``}
@@ -126,10 +133,7 @@ export async function GET(request: NextRequest) {
       ORDER BY created_at DESC
     `;
 
-    const hashes = await sql<{ id: string; edit_token_hash: string | null }[]>`
-      SELECT id::text, edit_token_hash FROM recordings
-    `;
-    const hashById = new Map(hashes.map((row) => [row.id, row.edit_token_hash]));
+    const signedIn = sessionUserId(request);
     const recordings = await Promise.all(
       clips.map(async (clip) => {
         const kreis = kreisForCell(clip.cell_x, clip.cell_y);
@@ -141,7 +145,8 @@ export async function GET(request: NextRequest) {
           address,
           durationMs: clip.duration_ms,
           createdAt: clip.created_at.toISOString(),
-          canEdit: canMutate(request, clip.id, hashById.get(clip.id) ?? null),
+          mine: Boolean(signedIn && clip.user_id === signedIn),
+          canEdit: canMutate(request, clip.id, clip.edit_token_hash, clip.user_id),
           ...tagFields(clip),
         };
       }),
@@ -194,7 +199,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const limited = allowSave(clientIp(request));
+  const userId = sessionUserId(request);
+  const limited = allowSave(clientIp(request), Boolean(userId));
   if (!limited.ok) {
     return NextResponse.json(
       { error: "Too many recordings from this network. Try again later." },
@@ -253,7 +259,8 @@ export async function POST(request: NextRequest) {
       INSERT INTO recordings (
         id, cell_x, cell_y, duration_ms, mime, file_path, tags_status,
         device_user_agent, device_browser, device_os, mic_label, sample_rate,
-        edit_token_hash
+        edit_token_hash,
+        user_id
       )
       VALUES (
         ${id}::uuid,
@@ -268,7 +275,8 @@ export async function POST(request: NextRequest) {
         ${os},
         ${micLabel},
         ${sampleRate},
-        ${hashToken(editToken)}
+        ${hashToken(editToken)},
+        ${userId}
       )
     `;
   } catch (error) {
