@@ -31,8 +31,14 @@ export function SiteMasthead({
             href={onAbout ? "/" : "/about"}
             className="masthead__brand"
           >
-            <span className="masthead__sound">sono</span>
-            <span className="masthead__map">zurich</span>
+            <span className="sr-only">sono zurich</span>
+            <span aria-hidden="true">
+              <span className="masthead__sound">
+                s<span className="masthead__dot" />n
+                <span className="masthead__dot masthead__dot--rec" />
+              </span>
+              <span className="masthead__map">zurich</span>
+            </span>
           </Link>
         </h1>
         <nav className="masthead__nav" aria-label="Site">

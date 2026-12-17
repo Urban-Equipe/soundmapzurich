@@ -63,27 +63,36 @@ body {
   pointer-events: auto;
   display: flex;
   gap: 0.85rem;
-  font-family: var(--font-roboto), Arial, Helvetica, sans-serif;
+  font-family: ui-monospace, Menlo, monospace;
   font-weight: 400;
-  font-size: 0.9rem;
+  font-size: 11px;
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .masthead__nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
   color: #1d1d1b;
   text-decoration: none;
-  border-bottom: 2px solid transparent;
-  transition: border-color 0.28s ease;
+  opacity: 0.55;
+  transition: opacity 0.28s ease;
 }
 
 .masthead__nav a:hover,
-.masthead__nav a:focus-visible {
-  border-bottom-color: #1d1d1b;
+.masthead__nav a:focus-visible,
+.masthead__nav a[aria-current="page"] {
+  opacity: 1;
 }
 
-.masthead__nav a[aria-current="page"] {
-  border-bottom-color: var(--sono-orange);
+.masthead__nav a[aria-current="page"]::before {
+  content: "";
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: var(--sono-orange);
 }
 
 .masthead__mark {
@@ -120,6 +129,25 @@ body {
   margin-right: 0.28em;
 }
 
+.masthead__dot {
+  display: inline-block;
+  width: 0.52em;
+  height: 0.52em;
+  margin: 0 0.04em;
+  border-radius: 50%;
+  background: var(--sono-orange);
+}
+
+.masthead__dot--rec {
+  animation: rec-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes rec-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
 .masthead--overlay .masthead__mark,
 .masthead--overlay .masthead__nav a {
   text-shadow:
@@ -139,7 +167,7 @@ body {
 }
 
 .location-pin--explore svg {
-  transform-origin: 50% 85%;
+  transform-origin: 50% 100%;
   animation: pin-breathe 2.8s ease-in-out infinite;
 }
 
@@ -165,11 +193,11 @@ body {
     drop-shadow(-3px 11px 9px rgba(36, 30, 22, 0.14));
 }
 
-.location-pin__wave {
-  fill: none;
-  stroke: #1d1d1b;
-  stroke-width: 2.2;
-  stroke-linecap: round;
+@media (prefers-reduced-motion: reduce) {
+  .masthead__dot--rec,
+  .location-pin--explore svg {
+    animation: none;
+  }
 }
 
 .archive-page,
