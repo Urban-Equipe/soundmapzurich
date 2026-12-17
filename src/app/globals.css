@@ -158,8 +158,16 @@ body {
 
 .location-pin {
   cursor: grab;
-  width: 46px;
-  height: 64px;
+  width: 34px;
+  height: 30px;
+}
+
+.location-pin__wave {
+  display: none;
+}
+
+.location-pin--dragging .location-pin__wave {
+  display: inline;
 }
 
 .location-pin:active {

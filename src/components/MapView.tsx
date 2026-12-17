@@ -129,8 +129,12 @@ export function MapView() {
         pinLngLatRef.current = { lat: next.lat, lng: next.lng };
         setPin({ lat: next.lat, lng: next.lng });
       };
+      marker.on("dragstart", () => pinEl.classList.add("location-pin--dragging"));
       marker.on("drag", syncPin);
-      marker.on("dragend", syncPin);
+      marker.on("dragend", () => {
+        pinEl.classList.remove("location-pin--dragging");
+        syncPin();
+      });
       syncPin();
 
       const occupied = attachOccupiedCells(map, {

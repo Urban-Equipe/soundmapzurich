@@ -2,23 +2,21 @@
 
 import { useSyncExternalStore } from "react";
 
-/** Lissajous pin. Bottom center of the viewBox (0,0) is the map tip. */
+/** Play ▼ pin. The triangle tip at (0,0) is the map point. */
 
-const STEPS = 96;
-
-function curve(phase: number) {
+function wave(phase: number) {
   const pts: string[] = [];
-  for (let i = 0; i <= STEPS; i++) {
-    const t = (i / STEPS) * Math.PI * 2;
-    const x = Math.sin(3 * t + phase) * 18;
-    const y = -42 + Math.sin(2 * t) * 15;
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40;
+    const x = -8.5 + 17 * t;
+    const y = -19.5 - 3.6 * Math.sin(Math.PI * t) * Math.sin(t * Math.PI * 6 + phase);
     pts.push(`${x.toFixed(2)},${y.toFixed(2)}`);
   }
   return pts.join(" ");
 }
 
-const REST = curve(0);
-const MORPH = [REST, curve(1.6), curve(3.1), curve(1.6), REST].join(";");
+const REST = wave(0);
+const FRAMES = [0, 1, 2, 3, 4, 5, 0].map((k) => wave((k * Math.PI) / 3)).join(";");
 
 const reducedQuery = "(prefers-reduced-motion: reduce)";
 
@@ -36,35 +34,21 @@ export function WavePin() {
   );
 
   return (
-    <svg viewBox="-23 -64 46 64" aria-hidden="true">
-      <ellipse cx="0" cy="0" rx="6" ry="2" fill="#1d1d1b" opacity="0.2" />
-      <line
-        x1="0"
-        y1="-24"
-        x2="0"
-        y2="0"
-        stroke="#1d1d1b"
-        strokeWidth="1"
-        strokeDasharray="2 2"
-        opacity="0.5"
-      />
+    <svg viewBox="-17 -30 34 30" aria-hidden="true">
+      <path d="M -16 -29 L 16 -29 L 0 0 Z" fill="#1d1d1b" />
       <polyline
+        className="location-pin__wave"
         points={REST}
         fill="none"
-        stroke="var(--sono-orange)"
-        strokeWidth="2.2"
+        stroke="#fff"
+        strokeWidth="1.5"
         strokeLinejoin="round"
+        strokeLinecap="round"
       >
         {reduced ? null : (
-          <animate
-            attributeName="points"
-            values={MORPH}
-            dur="6s"
-            repeatCount="indefinite"
-          />
+          <animate attributeName="points" values={FRAMES} dur="0.5s" repeatCount="indefinite" />
         )}
       </polyline>
-      <circle cx="0" cy="0" r="2.5" fill="#1d1d1b" />
     </svg>
   );
 }
