@@ -158,16 +158,18 @@ body {
 
 .location-pin {
   cursor: grab;
-  width: 34px;
-  height: 30px;
+  width: 54px;
+  height: 63px;
 }
 
-.location-pin__wave {
-  display: none;
+.location-pin--dragging .location-pin__rec {
+  animation: rec-blink 1.2s ease-in-out infinite;
 }
 
-.location-pin--dragging .location-pin__wave {
-  display: inline;
+@keyframes rec-blink {
+  50% {
+    opacity: 0.25;
+  }
 }
 
 .location-pin:active {
@@ -203,6 +205,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .masthead__dot--rec,
+  .location-pin--dragging .location-pin__rec,
   .location-pin--explore svg {
     animation: none;
   }
