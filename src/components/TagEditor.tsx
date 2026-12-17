@@ -14,7 +14,6 @@ type Props = {
 export function TagEditor({
   recordingId,
   tags,
-  status,
   canEdit,
   onChange,
 }: Props) {
@@ -50,15 +49,10 @@ export function TagEditor({
   return (
     <div className="mt-2">
       <p className="mb-1.5 text-xs leading-snug text-zinc-500">
-        After save, a model suggests what the clip sounds like. Several tags
-        can be on at once.
+        Tags are optional and set by hand. Several can be on at once.
         {canEdit
-          ? " You recorded this (or you are admin), so you can add, remove, or delete."
-          : " Only the person who recorded this can change tags or delete it."}
-        {status === "pending" ? " Suggestions are still running…" : null}
-        {status === "failed"
-          ? " Automatic suggestions failed; tags can still be set by hand if you own the clip."
-          : null}
+          ? " You recorded this (or you are admin), so you can add or remove them."
+          : " Only the person who recorded this can change tags."}
       </p>
       <div className="flex flex-wrap gap-1">
         {TAG_VOCAB.map((tag) => {

@@ -49,10 +49,9 @@ export default function AboutPage() {
           <p>
             Save stores the clip on the one-metre cell under the pin, with the
             browser, operating system, microphone label, and sample rate
-            reported at record time. After upload, a tagger suggests scene tags
-            and measures loudness. Playback is levelled in the browser; the
-            original file is never rewritten. If tagging fails, the recording
-            is still kept.
+            reported at record time. After save, the person who recorded can
+            add scene tags by hand. Playback is copied to AAC so phones can
+            listen; the original file is never rewritten.
           </p>
         </section>
 
@@ -96,8 +95,8 @@ export default function AboutPage() {
             ))}
           </ul>
           <p>
-            Suggested tags come from the audio. Your edits replace them for
-            that recording. Filter the archive by the same list.
+            Tags are set by the person who recorded. Filter the archive by the
+            same list.
           </p>
         </section>
 
@@ -105,7 +104,7 @@ export default function AboutPage() {
           <h2>What is stored</h2>
           <p>
             Audio (up to 30 seconds), cell location, time, optional duration,
-            suggested and chosen tags, loudness and playback gain, and device
+            optional tags, and device
             metadata from the recorder. Addresses are reverse-geocoded for
             display. The map is not a scientific drawing of the grid; the
             database is.

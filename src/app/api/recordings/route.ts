@@ -21,7 +21,7 @@ import {
 import { bboxToCellRange, latLngToCell } from "@/lib/grid";
 import { addressForCell } from "@/lib/reverse-address";
 import { kreisForCell } from "@/lib/stadtkreise";
-import { analyzeRecording } from "@/lib/tagger-client";
+import { writePlaybackCopy } from "@/lib/tagger-client";
 import { displayTags } from "@/lib/tags";
 import { describeDevice, parseUserAgent } from "@/lib/device";
 
@@ -269,7 +269,7 @@ export async function POST(request: NextRequest) {
         ${duration},
         ${mime},
         ${relativePath},
-        'pending',
+        'ready',
         ${userAgent},
         ${browser},
         ${os},
@@ -284,13 +284,13 @@ export async function POST(request: NextRequest) {
     throw error;
   }
 
-  after(() => analyzeRecording(id, filename));
+  after(() => writePlaybackCopy(id, filename));
 
   const response = NextResponse.json({
     id,
     cell,
     crs: "EPSG:2056",
-    tagsStatus: "pending",
+    tagsStatus: "ready",
     canEdit: true,
   });
   grantEditCookie(request, response, id, editToken);
