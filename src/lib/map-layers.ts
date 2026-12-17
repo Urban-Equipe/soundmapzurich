@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { BUILDINGS_3D } from "@/lib/explore-map";
+import { FLASH_LAYERS } from "@/lib/explore-flash";
 
 export type MapLayerId = "map" | "satellite";
 
@@ -13,6 +13,7 @@ const KEEP_VISIBLE = new Set([
   SAT_LAYER,
   "occupied-cells-point",
   "occupied-cells-dot",
+  ...FLASH_LAYERS,
 ]);
 
 export function applyMapLayer(map: MapLibreMap, layer: MapLayerId) {

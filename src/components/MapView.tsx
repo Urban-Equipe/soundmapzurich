@@ -12,6 +12,7 @@ import { useExploreMix } from "@/hooks/useExploreMix";
 import { cellCenter } from "@/lib/grid";
 import type { ExploreSource } from "@/lib/explore-mix";
 import { applyMapLook, EXPLORE_PITCH } from "@/lib/explore-map";
+import { runExploreFlash } from "@/lib/explore-flash";
 import { applyMapLayer, type MapLayerId } from "@/lib/map-layers";
 import type { StyleSpecification } from "maplibre-gl";
 
@@ -271,6 +272,29 @@ export function MapView() {
     const hide = window.setTimeout(() => setExploreToast(false), 3200);
     return () => window.clearTimeout(hide);
   }, [explore]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !explore) {
+      return;
+    }
+    let cancelFlash: (() => void) | undefined;
+    const start = () => {
+      cancelFlash = runExploreFlash(map, pinLngLatRef.current);
+    };
+    const wait = window.setTimeout(() => {
+      if (map.isMoving()) {
+        map.once("moveend", start);
+      } else {
+        start();
+      }
+    }, 350);
+    return () => {
+      window.clearTimeout(wait);
+      map.off("moveend", start);
+      cancelFlash?.();
+    };
+  }, [explore, mapReady, pin]);
 
   const recordProps = {
     getLatLng: () => {
