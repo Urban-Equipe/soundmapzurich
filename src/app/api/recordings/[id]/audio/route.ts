@@ -45,13 +45,13 @@ function rangedResponse(request: NextRequest, body: Buffer, mime: string) {
   };
   const range = request.headers.get("range");
   if (!range) {
-    return new NextResponse(body, {
+    return new NextResponse(new Uint8Array(body), {
       headers: { ...headers, "Content-Length": String(size) },
     });
   }
   const match = /^bytes=(\d*)-(\d*)$/.exec(range);
   if (!match) {
-    return new NextResponse(body, {
+    return new NextResponse(new Uint8Array(body), {
       status: 416,
       headers: { ...headers, "Content-Range": `bytes */${size}` },
     });
@@ -65,7 +65,7 @@ function rangedResponse(request: NextRequest, body: Buffer, mime: string) {
     });
   }
   const slice = body.subarray(start, end + 1);
-  return new NextResponse(slice, {
+  return new NextResponse(new Uint8Array(slice), {
     status: 206,
     headers: {
       ...headers,
