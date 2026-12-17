@@ -34,69 +34,30 @@ const BUILDING_HEIGHT: ExpressionSpecification = [
   11,
 ];
 
-/** Height ramp, muted: cream houses, sand mid-rise, warm grey towers. */
-const MUTED_ROOFS: ExpressionSpecification = [
-  "interpolate",
-  ["linear"],
-  BUILDING_HEIGHT,
-  0,
-  "#f6f2ea",
-  10,
-  "#efe4d4",
-  20,
-  "#e6d5c3",
-  40,
-  "#dcd8d1",
-];
-
-/**
- * 1: calm, low-contrast ground, one building tone, clear water/park edges.
- * 2: muted warm roofs by height.
- * 3: white mass, sage parks, teal water.
- */
-const LOOKS: Record<"1" | "2" | "3", Look> = {
-  "1": {
-    land: "#f2f1ed",
-    waterFill: "#a7c3cc",
-    waterLine: "#b5ccd3",
-    road: "#ffffff",
-    casing: "#dddbd5",
-    park: "#cfd8c4",
-    rail: "#c4c1ba",
-    building: "#e6e3dc",
-    light: 0.22,
-  },
-  "2": {
-    land: "#ebe8e1",
-    waterFill: "#94b1b9",
-    waterLine: "#a3bcc3",
-    road: "#f8f6f1",
-    casing: "#d6d1c7",
-    park: "#bcc8ad",
-    rail: "#bab4a9",
-    building: MUTED_ROOFS,
-    light: 0.28,
-  },
-  "3": {
-    land: "#eef0ee",
-    waterFill: "#7aa7b8",
-    waterLine: "#8eb8c6",
-    road: "#ffffff",
-    casing: "#cfd3cf",
-    park: "#b4c4a6",
-    rail: "#c2c6c2",
-    building: "#f7f6f3",
-    light: 0.3,
-  },
+/** White mass, sage parks, teal water; roofs warm slightly with height. */
+const LOOK: Look = {
+  land: "#eef0ee",
+  waterFill: "#7aa7b8",
+  waterLine: "#8eb8c6",
+  road: "#ffffff",
+  casing: "#cfd3cf",
+  park: "#b4c4a6",
+  rail: "#c2c6c2",
+  building: [
+    "interpolate",
+    ["linear"],
+    BUILDING_HEIGHT,
+    0,
+    "#f8f6f2",
+    10,
+    "#f3ece2",
+    20,
+    "#ece0d1",
+    40,
+    "#e3dfd8",
+  ],
+  light: 0.3,
 };
-
-function currentLook(): Look {
-  const key =
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("look");
-  return LOOKS[key as keyof typeof LOOKS] ?? LOOKS["1"];
-}
 
 const QUIET_LABELS = ["roads_labels_minor"] as const;
 const SOFT_LANDUSE = [
@@ -288,10 +249,9 @@ export function applyMapLook(map: MapLibreMap) {
     map.once("idle", () => applyMapLook(map));
     return;
   }
-  const look = currentLook();
   dropOutsideWash(map);
-  paintGround(map, look);
-  paintLook(map, look);
-  ensureBuildings(map, look);
+  paintGround(map, LOOK);
+  paintLook(map, LOOK);
+  ensureBuildings(map, LOOK);
   clipPlaceNames(map, zurichCityMultiPolygon());
 }
