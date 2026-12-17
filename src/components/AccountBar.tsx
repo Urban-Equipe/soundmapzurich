@@ -9,15 +9,11 @@ export function AccountBar({ onAuth }: { onAuth?: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = () => {
+  useEffect(() => {
     void fetch("/api/account")
       .then((response) => response.json())
       .then((body: { email?: string | null }) => setEmail(body.email ?? null))
       .catch(() => setEmail(null));
-  };
-
-  useEffect(() => {
-    load();
   }, []);
 
   const submit = (action: "login" | "register" | "logout") => {
@@ -48,9 +44,9 @@ export function AccountBar({ onAuth }: { onAuth?: () => void }) {
   if (email) {
     return (
       <div className="account-bar">
-        <p className="account-bar__status">Signed in as {email}</p>
+        <p className="account-bar__status">{email}</p>
         <a className="account-bar__link" href="/api/account/export">
-          Download mine
+          Download
         </a>
         <button type="button" disabled={busy} onClick={() => submit("logout")}>
           Log out
@@ -67,32 +63,27 @@ export function AccountBar({ onAuth }: { onAuth?: () => void }) {
         submit("login");
       }}
     >
-      <p className="account-bar__status">
-        Optional account. The map stays public; this keeps a year of your clips together.
-      </p>
-      <label>
-        Email
-        <input
-          type="email"
-          autoComplete="email"
-          value={draftEmail}
-          onChange={(event) => setDraftEmail(event.target.value)}
-        />
-      </label>
-      <label>
-        Password
-        <input
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-      </label>
+      <input
+        type="email"
+        autoComplete="email"
+        aria-label="Email"
+        placeholder="Email"
+        value={draftEmail}
+        onChange={(event) => setDraftEmail(event.target.value)}
+      />
+      <input
+        type="password"
+        autoComplete="current-password"
+        aria-label="Password"
+        placeholder="Password"
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+      />
       <button type="submit" disabled={busy}>
         Log in
       </button>
       <button type="button" disabled={busy} onClick={() => submit("register")}>
-        Create account
+        Create
       </button>
       {error ? <p className="archive__error">{error}</p> : null}
     </form>
