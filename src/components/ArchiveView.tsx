@@ -326,13 +326,13 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
             ))}
           </select>
         </label>
-        <label className="archive__field">
+        <label className="archive__field archive__field--mine">
+          Mine
           <input
             type="checkbox"
             checked={mineOnly}
             onChange={(event) => setMineOnly(event.target.checked)}
           />
-          Mine
         </label>
       </form>
 
