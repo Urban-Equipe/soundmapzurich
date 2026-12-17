@@ -81,7 +81,6 @@ export function useExploreMix(
     compressor.connect(context.destination);
     const slots: Slot[] = [0, 1, 2].map(() => {
       const audio = new Audio();
-      audio.crossOrigin = "anonymous";
       audio.loop = true;
       audio.preload = "auto";
       const source = context.createMediaElementSource(audio);

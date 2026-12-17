@@ -1,4 +1,7 @@
+import { writeFile } from "fs/promises";
+import path from "path";
 import { sql } from "@/lib/db";
+import { AUDIO_ROOT } from "@/lib/audio-store";
 import { isTag } from "@/lib/tags";
 
 const TAGGER_URL = process.env.TAGGER_URL ?? "http://localhost:8090";
@@ -24,6 +27,9 @@ export async function analyzeRecording(id: string, filename: string): Promise<vo
     }
     const result = (await response.json()) as AnalyzeResult;
     const tags = result.tags.filter(isTag);
+    await writePlaybackCopy(id, filename).catch((error) => {
+      console.error(`playback copy failed for ${id}`, error);
+    });
     await sql`
       UPDATE recordings
       SET tags_status = 'ready',
@@ -38,4 +44,21 @@ export async function analyzeRecording(id: string, filename: string): Promise<vo
       UPDATE recordings SET tags_status = 'failed' WHERE id = ${id}::uuid
     `.catch(() => undefined);
   }
+}
+
+async function writePlaybackCopy(id: string, filename: string): Promise<void> {
+  const response = await fetch(`${TAGGER_URL}/playback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filename }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`tagger playback ${response.status}`);
+  }
+  const body = Buffer.from(await response.arrayBuffer());
+  if (body.byteLength < 64) {
+    throw new Error("tagger playback empty");
+  }
+  await writeFile(path.join(/* turbopackIgnore: true */ AUDIO_ROOT, `${id}.m4a`), body);
 }

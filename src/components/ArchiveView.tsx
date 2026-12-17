@@ -12,7 +12,7 @@ import {
   type SortDir,
   type SortKey,
 } from "@/lib/archive-query";
-import { applyPlaybackGain } from "@/lib/playback-gain";
+import { applyPlaybackGain, resumePlayback } from "@/lib/playback-gain";
 import { TAG_LABELS, TAG_VOCAB, type Tag } from "@/lib/tags";
 
 export type ArchiveClip = {
@@ -144,6 +144,7 @@ export function ArchiveView({ from, to, sort, dir, group, tag }: Props) {
       audio,
       clips?.find((clip) => clip.id === playingId)?.playbackGain ?? 1,
     );
+    resumePlayback(audio);
     const play = audio.play();
     if (play) {
       void play.catch(() => {

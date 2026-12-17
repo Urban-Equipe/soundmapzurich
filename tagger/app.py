@@ -7,6 +7,7 @@ import numpy as np
 import pyloudnorm as pyln
 import soundfile as sf
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 AUDIO_ROOT = Path(os.environ.get("AUDIO_ROOT", "/data/recordings")).resolve()
@@ -244,12 +245,45 @@ def suggest_tags(audio: np.ndarray) -> list[str]:
     return found
 
 
-@app.post("/analyze")
-def analyze(body: AnalyzeRequest):
-    name = Path(body.filename).name
+def resolve_audio(filename: str) -> Path:
+    name = Path(filename).name
     path = (AUDIO_ROOT / name).resolve()
     if path.parent != AUDIO_ROOT or not path.is_file():
         raise HTTPException(status_code=404, detail="Audio file not found")
+    return path
+
+
+def transcode_m4a(path: Path) -> bytes:
+    with tempfile.TemporaryDirectory() as folder:
+        dest = Path(folder) / "play.m4a"
+        result = subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-i",
+                str(path),
+                "-vn",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "128k",
+                "-movflags",
+                "+faststart",
+                str(dest),
+            ],
+            capture_output=True,
+        )
+        if result.returncode != 0 or not dest.is_file():
+            raise HTTPException(status_code=422, detail="Could not transcode audio")
+        data = dest.read_bytes()
+    if not data:
+        raise HTTPException(status_code=422, detail="Could not transcode audio")
+    return data
+
+
+@app.post("/analyze")
+def analyze(body: AnalyzeRequest):
+    path = resolve_audio(body.filename)
     audio, rate = decode(path)
     lufs, gain = measure_loudness(audio, rate)
     tags = suggest_tags(audio)
@@ -258,3 +292,9 @@ def analyze(body: AnalyzeRequest):
         "lufs": lufs,
         "playbackGain": gain,
     }
+
+
+@app.post("/playback")
+def playback(body: AnalyzeRequest):
+    path = resolve_audio(body.filename)
+    return Response(content=transcode_m4a(path), media_type="audio/mp4")

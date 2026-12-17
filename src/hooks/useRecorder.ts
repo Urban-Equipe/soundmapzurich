@@ -64,14 +64,17 @@ export function useRecorder() {
         micLabel: track?.label || null,
         sampleRate: settings?.sampleRate ?? null,
       });
-      const mime =
-        [
-          "audio/webm;codecs=opus",
-          "audio/webm",
-          "audio/mp4",
-          "audio/ogg;codecs=opus",
-          "audio/ogg",
-        ].find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
+      const apple = /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent);
+      const types = apple
+        ? ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"]
+        : [
+            "audio/webm;codecs=opus",
+            "audio/webm",
+            "audio/mp4",
+            "audio/ogg;codecs=opus",
+            "audio/ogg",
+          ];
+      const mime = types.find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
       const recorder = mime
         ? new MediaRecorder(stream, { mimeType: mime })
         : new MediaRecorder(stream);

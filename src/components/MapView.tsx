@@ -139,7 +139,7 @@ export function MapView() {
             return;
           }
           setRecordOpen(false);
-          void fetch(`/api/recordings?x=${cell.x}&y=${cell.y}`)
+          void fetch(`/api/recordings?cellX=${cell.x}&cellY=${cell.y}`)
             .then((response) => response.json())
             .then((body: { recordings?: MapClip[] }) => {
               setClips(body.recordings ?? []);

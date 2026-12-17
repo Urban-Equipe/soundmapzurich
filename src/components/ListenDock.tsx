@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { TagEditor } from "@/components/TagEditor";
-import { applyPlaybackGain } from "@/lib/playback-gain";
+import { applyPlaybackGain, resumePlayback } from "@/lib/playback-gain";
 import type { Tag } from "@/lib/tags";
 
 export type MapClip = {
@@ -74,7 +74,6 @@ export function ListenDock({ clips, onClose, onDeleted }: Props) {
     setDuration(0);
     setPlaying(false);
     audio.src = `/api/recordings/${clipId}/audio`;
-    applyPlaybackGain(audio, playbackGain);
 
     const onPlay = () => {
       setError(null);
@@ -114,7 +113,7 @@ export function ListenDock({ clips, onClose, onDeleted }: Props) {
       audio.removeEventListener("error", onFail);
       audio.removeEventListener("ended", onEnded);
     };
-  }, [clipId, playbackGain, clips.length, index]);
+  }, [clipId, clips.length, index]);
 
   if (!clip) {
     return null;
@@ -126,6 +125,8 @@ export function ListenDock({ clips, onClose, onDeleted }: Props) {
       return;
     }
     if (audio.paused) {
+      applyPlaybackGain(audio, playbackGain);
+      resumePlayback(audio);
       void audio.play().catch(() => {
         setError("Could not play this recording.");
         setPlaying(false);

@@ -16,7 +16,12 @@ export function applyPlaybackGain(audio: HTMLAudioElement, gain: number): void {
     graphs.set(audio, graph);
   }
   graph.gain.gain.value = value;
-  if (graph.context.state === "suspended") {
+  void resumePlayback(audio);
+}
+
+export function resumePlayback(audio: HTMLAudioElement): void {
+  const graph = graphs.get(audio);
+  if (graph?.context.state === "suspended") {
     void graph.context.resume();
   }
 }

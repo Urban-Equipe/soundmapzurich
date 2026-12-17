@@ -60,8 +60,10 @@ function formText(form: FormData, key: string, max: number): string | null {
 }
 
 export async function GET(request: NextRequest) {
-  const xParam = request.nextUrl.searchParams.get("x");
-  const yParam = request.nextUrl.searchParams.get("y");
+  const xParam =
+    request.nextUrl.searchParams.get("cellX") ?? request.nextUrl.searchParams.get("x");
+  const yParam =
+    request.nextUrl.searchParams.get("cellY") ?? request.nextUrl.searchParams.get("y");
   const cellX = Number(xParam);
   const cellY = Number(yParam);
   if (xParam !== null && yParam !== null && Number.isInteger(cellX) && Number.isInteger(cellY)) {
