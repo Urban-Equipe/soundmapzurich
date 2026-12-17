@@ -5,6 +5,7 @@ import {
   EXPLORE_BED_GAIN,
   EXPLORE_BED_HP_HZ,
   EXPLORE_BED_LP_HZ,
+  bedGainAtListener,
   mixAtListener,
   type ExploreSource,
 } from "@/lib/explore-mix";
@@ -50,11 +51,11 @@ function startBed(context: AudioContext, dest: AudioNode) {
   return { noise, gain };
 }
 
-function ramp(gain: GainNode, value: number, context: AudioContext) {
+function ramp(gain: GainNode, value: number, context: AudioContext, seconds = 0.12) {
   const now = context.currentTime;
   gain.gain.cancelScheduledValues(now);
   gain.gain.setValueAtTime(gain.gain.value, now);
-  gain.gain.linearRampToValueAtTime(Math.max(0, value), now + 0.12);
+  gain.gain.linearRampToValueAtTime(Math.max(0, value), now + seconds);
 }
 
 async function loadBuffer(context: AudioContext, id: string): Promise<AudioBuffer> {
@@ -197,5 +198,6 @@ export function useExploreMix(
       }
       ramp(slot.gain, voice.gain, engine.context);
     }
+    ramp(engine.bed.gain, bedGainAtListener(listener, sources), engine.context, 1.35);
   }, [enabled, listener, sources]);
 }

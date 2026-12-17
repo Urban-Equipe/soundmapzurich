@@ -14,6 +14,8 @@ export type OccupiedCell = Cell & {
 
 const SOURCE_ID = "occupied-cells";
 const POINT_LAYER_ID = "occupied-cells-point";
+const DOT_LAYER_ID = "occupied-cells-dot";
+const DOT_COLOR = "#f0a202";
 
 function toFeatureCollection(cells: OccupiedCell[]) {
   return {
@@ -66,6 +68,20 @@ export function attachOccupiedCells(
           "icon-size": 1,
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
+        },
+      });
+    }
+    if (!map.getLayer(DOT_LAYER_ID) && map.getSource(SOURCE_ID)) {
+      map.addLayer({
+        id: DOT_LAYER_ID,
+        type: "circle",
+        source: SOURCE_ID,
+        paint: {
+          "circle-radius": 3.5,
+          "circle-color": DOT_COLOR,
+          "circle-opacity": 0.95,
+          "circle-stroke-width": 1,
+          "circle-stroke-color": "#fff8ee",
         },
       });
     }
@@ -143,17 +159,23 @@ export function attachOccupiedCells(
   }
   map.on("moveend", loadCells);
   map.on("click", POINT_LAYER_ID, onPointClick);
+  map.on("click", DOT_LAYER_ID, onPointClick);
   map.on("mouseenter", POINT_LAYER_ID, setPointer);
   map.on("mouseleave", POINT_LAYER_ID, clearPointer);
+  map.on("mouseenter", DOT_LAYER_ID, setPointer);
+  map.on("mouseleave", DOT_LAYER_ID, clearPointer);
 
   return {
     refresh: loadCells,
     detach: () => {
       map.off("moveend", loadCells);
       map.off("click", POINT_LAYER_ID, onPointClick);
+      map.off("click", DOT_LAYER_ID, onPointClick);
       map.off("mouseenter", POINT_LAYER_ID, setPointer);
       map.off("mouseleave", POINT_LAYER_ID, clearPointer);
-      for (const id of [POINT_LAYER_ID]) {
+      map.off("mouseenter", DOT_LAYER_ID, setPointer);
+      map.off("mouseleave", DOT_LAYER_ID, clearPointer);
+      for (const id of [DOT_LAYER_ID, POINT_LAYER_ID]) {
         if (map.getLayer(id)) {
           map.removeLayer(id);
         }

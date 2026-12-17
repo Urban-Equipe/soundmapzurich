@@ -8,7 +8,11 @@ export const SAT_LAYER = "swissimage";
 const SAT_TILES =
   "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg";
 
-const KEEP_VISIBLE = new Set([SAT_LAYER, "occupied-cells-point"]);
+const KEEP_VISIBLE = new Set([
+  SAT_LAYER,
+  "occupied-cells-point",
+  "occupied-cells-dot",
+]);
 
 export function applyMapLayer(map: MapLibreMap, layer: MapLayerId) {
   if (!map.isStyleLoaded()) {
@@ -31,7 +35,9 @@ export function applyMapLayer(map: MapLibreMap, layer: MapLayerId) {
   if (satellite && !map.getLayer(SAT_LAYER) && map.getSource(SAT_SOURCE)) {
     const before = map.getLayer("occupied-cells-point")
       ? "occupied-cells-point"
-      : undefined;
+      : map.getLayer("occupied-cells-dot")
+        ? "occupied-cells-dot"
+        : undefined;
     map.addLayer(
       {
         id: SAT_LAYER,

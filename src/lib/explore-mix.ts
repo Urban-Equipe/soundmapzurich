@@ -2,7 +2,7 @@ import { metresBetween } from "@/lib/grid";
 
 export const EXPLORE_RADIUS_M = 80;
 export const EXPLORE_MAX_VOICES = 3;
-export const EXPLORE_BED_GAIN = 0.05;
+export const EXPLORE_BED_GAIN = 0.018;
 /** Street clips sit around 200 Hz–2 kHz (centroid ~1.7 kHz); keep the bed out of the rumble. */
 export const EXPLORE_BED_HP_HZ = 260;
 export const EXPLORE_BED_LP_HZ = 2200;
@@ -49,4 +49,20 @@ export function mixAtListener(
     const gain = equalPower * Math.min(source.playbackGain, 4) * 0.55;
     return { ...source, gain };
   });
+}
+
+export function bedGainAtListener(
+  listener: { lat: number; lng: number },
+  sources: ExploreSource[],
+): number {
+  let nearest = Infinity;
+  for (const source of sources) {
+    nearest = Math.min(nearest, metresBetween(listener, source));
+  }
+  if (!Number.isFinite(nearest) || nearest >= EXPLORE_RADIUS_M) {
+    return EXPLORE_BED_GAIN;
+  }
+  const t = Math.min(1, Math.max(0, (EXPLORE_RADIUS_M - nearest) / EXPLORE_RADIUS_M));
+  const smooth = t * t * t * (t * (t * 6 - 15) + 10);
+  return EXPLORE_BED_GAIN * (1 - 0.94 * smooth);
 }
