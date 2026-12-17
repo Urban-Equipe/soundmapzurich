@@ -1,4 +1,8 @@
-import type { FilterSpecification, Map as MapLibreMap } from "maplibre-gl";
+import type {
+  ExpressionSpecification,
+  FilterSpecification,
+  Map as MapLibreMap,
+} from "maplibre-gl";
 import { zurichCityMultiPolygon } from "@/lib/stadtkreise";
 
 type CityPoly = ReturnType<typeof zurichCityMultiPolygon>;
@@ -7,15 +11,25 @@ const MASK_SOURCE = "outside-zurich";
 const MASK_LAYER = "outside-zurich-wash";
 export const BUILDINGS_3D = "buildings-3d";
 
-/** HearHere-like drawing: pale land, white mass, teal water, sage parks. */
-const LAND = "#eef0ee";
-const WATER_FILL = "#7aa7b8";
-const WATER_LINE = "#8eb8c6";
-const ROAD_LINE = "#ffffff";
-const ROAD_CASING = "#cfd3cf";
-const PARK_FILL = "#b4c4a6";
-const BUILDING = "#f4f2ee";
-export const EXPLORE_PITCH = 62;
+/** Isomap-like painted city: warm roofs, deep greens, dark teal water, quiet labels. */
+const LAND = "#d6d0c3";
+const WATER_FILL = "#3f7682";
+const WATER_LINE = "#4f8792";
+const ROAD_LINE = "#e9e3d7";
+const ROAD_CASING = "#b9b1a2";
+const PARK_FILL = "#6f8f4e";
+const RAIL = "#8a8478";
+export const EXPLORE_PITCH = 64;
+
+const QUIET_LABELS = ["roads_labels_minor", "roads_labels_major"] as const;
+const SOFT_LANDUSE = [
+  "landuse_hospital",
+  "landuse_industrial",
+  "landuse_school",
+  "landuse_pedestrian",
+  "landuse_aerodrome",
+  "landuse_runway",
+] as const;
 
 const WATER_LAYERS = ["water", "water_stream", "water_river"] as const;
 const PARK_LAYERS = ["landuse_park", "landuse_urban_green", "landuse_zoo"] as const;
@@ -125,7 +139,35 @@ function paintGround(map: MapLibreMap) {
   if (hasLayer(map, "buildings")) {
     map.setPaintProperty("buildings", "fill-opacity", 0);
   }
+  for (const id of SOFT_LANDUSE) {
+    if (hasLayer(map, id)) {
+      map.setPaintProperty(id, "fill-color", LAND);
+    }
+  }
+  if (hasLayer(map, "roads_rail")) {
+    map.setPaintProperty("roads_rail", "line-color", RAIL);
+  }
+  for (const id of QUIET_LABELS) {
+    if (hasLayer(map, id)) {
+      map.setLayoutProperty(id, "visibility", "none");
+    }
+  }
+  map.setLight({
+    anchor: "viewport",
+    color: "#fff1dc",
+    intensity: 0.42,
+    position: [1.4, 215, 38],
+  });
 }
+
+const BUILDING_HEIGHT: ExpressionSpecification = [
+  "case",
+  ["has", "height"],
+  ["to-number", ["get", "height"]],
+  ["has", "levels"],
+  ["*", ["to-number", ["get", "levels"]], 3.2],
+  11,
+];
 
 function ensureBuildings(map: MapLibreMap) {
   if (map.getLayer(BUILDINGS_3D) || !map.getSource("basemap")) {
@@ -144,16 +186,24 @@ function ensureBuildings(map: MapLibreMap) {
       minzoom: 12,
       filter: ["in", "kind", "building", "building_part"],
       paint: {
-        "fill-extrusion-color": BUILDING,
-        "fill-extrusion-opacity": 0.94,
-        "fill-extrusion-height": [
-          "case",
-          ["has", "height"],
-          ["to-number", ["get", "height"]],
-          ["has", "levels"],
-          ["*", ["to-number", ["get", "levels"]], 3.2],
-          11,
+        "fill-extrusion-color": [
+          "interpolate",
+          ["linear"],
+          BUILDING_HEIGHT,
+          0,
+          "#efe4d0",
+          8,
+          "#e6c9a4",
+          14,
+          "#cf9a72",
+          22,
+          "#b9886a",
+          40,
+          "#a7a39b",
         ],
+        "fill-extrusion-opacity": 1,
+        "fill-extrusion-vertical-gradient": true,
+        "fill-extrusion-height": BUILDING_HEIGHT,
         "fill-extrusion-base": [
           "case",
           ["has", "min_height"],
