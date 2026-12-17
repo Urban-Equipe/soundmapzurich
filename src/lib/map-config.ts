@@ -5,7 +5,7 @@ export const mapConfig = {
   },
   zoom: Number(process.env.NEXT_PUBLIC_MAP_ZOOM ?? 11.6),
   /** Near-isometric, looking north — city in one glance. */
-  pitch: 54,
+  pitch: 58,
   bearing: 0,
   minZoom: 10.6,
   maxZoom: 18,

@@ -5,13 +5,17 @@ type CityPoly = ReturnType<typeof zurichCityMultiPolygon>;
 
 const MASK_SOURCE = "outside-zurich";
 const MASK_LAYER = "outside-zurich-wash";
+export const BUILDINGS_3D = "buildings-3d";
 
-const WATER_FILL = "#6b93b0";
-const WATER_LINE = "#8eb4cc";
-const ROAD_LINE = "#e4e4e4";
-const ROAD_CASING = "#d8d8d8";
-const PARK_FILL = "#cdd6cc";
-export const EXPLORE_PITCH = 60;
+/** HearHere-like drawing: pale land, white mass, teal water, sage parks. */
+const LAND = "#eef0ee";
+const WATER_FILL = "#7aa7b8";
+const WATER_LINE = "#8eb8c6";
+const ROAD_LINE = "#ffffff";
+const ROAD_CASING = "#cfd3cf";
+const PARK_FILL = "#b4c4a6";
+const BUILDING = "#f4f2ee";
+export const EXPLORE_PITCH = 62;
 
 const WATER_LAYERS = ["water", "water_stream", "water_river"] as const;
 const PARK_LAYERS = ["landuse_park", "landuse_urban_green", "landuse_zoo"] as const;
@@ -111,6 +115,57 @@ const restColors = {
   roadBlur: 0,
 };
 
+function paintGround(map: MapLibreMap) {
+  if (hasLayer(map, "background")) {
+    map.setPaintProperty("background", "background-color", LAND);
+  }
+  if (hasLayer(map, "earth")) {
+    map.setPaintProperty("earth", "fill-color", LAND);
+  }
+  if (hasLayer(map, "buildings")) {
+    map.setPaintProperty("buildings", "fill-opacity", 0);
+  }
+}
+
+function ensureBuildings(map: MapLibreMap) {
+  if (map.getLayer(BUILDINGS_3D) || !map.getSource("basemap")) {
+    return;
+  }
+  const before =
+    ["places_locality", "places_region", "roads_labels_short"].find((id) =>
+      hasLayer(map, id),
+    ) ?? undefined;
+  map.addLayer(
+    {
+      id: BUILDINGS_3D,
+      type: "fill-extrusion",
+      source: "basemap",
+      "source-layer": "buildings",
+      minzoom: 12,
+      filter: ["in", "kind", "building", "building_part"],
+      paint: {
+        "fill-extrusion-color": BUILDING,
+        "fill-extrusion-opacity": 0.94,
+        "fill-extrusion-height": [
+          "case",
+          ["has", "height"],
+          ["to-number", ["get", "height"]],
+          ["has", "levels"],
+          ["*", ["to-number", ["get", "levels"]], 3.2],
+          11,
+        ],
+        "fill-extrusion-base": [
+          "case",
+          ["has", "min_height"],
+          ["to-number", ["get", "min_height"]],
+          0,
+        ],
+      },
+    },
+    before,
+  );
+}
+
 const PLACE_KIND = {
   places_locality: "locality",
   places_region: "region",
@@ -145,6 +200,8 @@ export function applyMapLook(map: MapLibreMap) {
     return;
   }
   dropOutsideWash(map);
+  paintGround(map);
   paintLook(map, restColors);
+  ensureBuildings(map);
   clipPlaceNames(map, zurichCityMultiPolygon());
 }

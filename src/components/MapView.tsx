@@ -90,7 +90,7 @@ export function MapView() {
         pitch: mapConfig.pitch,
         bearing: mapConfig.bearing,
         maxBounds: mapConfig.maxBounds,
-        maxPitch: 60,
+        maxPitch: 72,
         renderWorldCopies: false,
         attributionControl: { compact: true },
       });

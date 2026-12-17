@@ -77,11 +77,20 @@ export function attachOccupiedCells(
         type: "circle",
         source: SOURCE_ID,
         paint: {
-          "circle-radius": 3.5,
+          "circle-radius": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            11,
+            3,
+            16,
+            5,
+          ],
           "circle-color": DOT_COLOR,
           "circle-opacity": 0.95,
-          "circle-stroke-width": 1,
-          "circle-stroke-color": "#fff8ee",
+          "circle-stroke-width": 1.2,
+          "circle-stroke-color": "#fff",
+          "circle-pitch-alignment": "viewport",
         },
       });
     }

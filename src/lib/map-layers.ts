@@ -1,4 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
+import { BUILDINGS_3D } from "@/lib/explore-map";
 
 export type MapLayerId = "map" | "satellite";
 
@@ -63,7 +64,8 @@ export function applyMapLayer(map: MapLibreMap, layer: MapLayerId) {
     if (
       styleLayer.type === "fill" ||
       styleLayer.type === "line" ||
-      styleLayer.type === "background"
+      styleLayer.type === "background" ||
+      styleLayer.type === "fill-extrusion"
     ) {
       map.setLayoutProperty(
         styleLayer.id,
