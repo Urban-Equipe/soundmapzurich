@@ -746,3 +746,100 @@ body {
 .map-compass:hover {
   background: rgb(118 118 128 / 0.24);
 }
+
+.place-search {
+  pointer-events: auto;
+  position: absolute;
+  top: 3.15rem;
+  left: 0.85rem;
+  z-index: 55;
+  width: min(20rem, calc(100% - 4.6rem));
+}
+
+.place-search__bar {
+  display: flex;
+  align-items: center;
+  height: 2.6rem;
+  padding: 0 0.35rem 0 0.8rem;
+  border-radius: 9999px;
+  background: #fff;
+  color: #1d1d1b;
+  box-shadow: var(--sono-shadow);
+}
+
+.place-search__bar:focus-within {
+  outline: 2px solid var(--sono-orange);
+}
+
+.place-search__icon {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.place-search__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0.55rem;
+  background: transparent;
+  /* Below 16px, iOS zooms the page on focus. */
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+
+.place-search__input::placeholder {
+  color: #6b6b68;
+}
+
+.place-search__input:focus {
+  outline: none;
+}
+
+.place-search__clear {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  color: #5c5c5c;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.place-search__panel {
+  margin: 0.4rem 0 0;
+  border-radius: 0.9rem;
+  background: #fff;
+  color: #1d1d1b;
+  font-size: 0.9rem;
+  box-shadow: var(--sono-shadow);
+}
+
+.place-search__results {
+  max-height: min(18rem, 45dvh);
+  overflow: auto;
+  padding: 0.3rem;
+  list-style: none;
+}
+
+.place-search__result {
+  padding: 0.6rem 0.65rem;
+  border-radius: 0.6rem;
+  cursor: pointer;
+}
+
+.place-search__result[aria-selected="true"] {
+  background: #f2f1ee;
+}
+
+.place-search__message {
+  padding: 0.65rem 0.9rem;
+}
+
+/* Keep the toast clear of the search bar where they would overlap. */
+@media (max-width: 64rem) {
+  .explore-toast {
+    top: 6.3rem;
+  }
+}

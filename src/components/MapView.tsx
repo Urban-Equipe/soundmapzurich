@@ -4,11 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { basemapStyleUrl, isInMapBounds, mapConfig } from "@/lib/map-config";
 import { attachOccupiedCells, type OccupiedCell } from "@/lib/meter-grid-layer";
 import { ListenDock, type MapClip } from "@/components/ListenDock";
-import { RecordDock, type AddressPlace } from "@/components/RecordDock";
+import { PlaceSearch } from "@/components/PlaceSearch";
+import { RecordDock } from "@/components/RecordDock";
 import { MapTools } from "@/components/MapTools";
 import { SiteMasthead } from "@/components/SiteMasthead";
 import { WavePin } from "@/components/WavePin";
 import { useExploreMix } from "@/hooks/useExploreMix";
+import type { AddressPlace } from "@/hooks/usePlaceSearch";
 import { cellCenter } from "@/lib/grid";
 import type { ExploreSource } from "@/lib/explore-mix";
 import { applyMapLook, EXPLORE_PITCH } from "@/lib/explore-map";
@@ -331,6 +333,7 @@ export function MapView() {
         layer={layer}
         onLayer={setLayer}
       />
+      {!recordOpen ? <PlaceSearch onPickPlace={pickPlace} /> : null}
       {exploreToast ? (
         <p className="explore-toast">Explore mode — drag the pin.</p>
       ) : null}

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isInMapBounds } from "@/lib/map-config";
 
+const MAX_PLACES = 8;
+
 type GeoAdminHit = {
   attrs?: {
     label?: string;
@@ -24,7 +26,8 @@ export async function GET(request: NextRequest) {
   url.searchParams.set("searchText", query);
   url.searchParams.set("type", "locations");
   url.searchParams.set("origins", "address,gazetteer");
-  url.searchParams.set("limit", "8");
+  // Matches come from all of Switzerland; ask for plenty, keep the Zurich ones.
+  url.searchParams.set("limit", "50");
   url.searchParams.set("sr", "4326");
 
   const response = await fetch(url, {
@@ -45,7 +48,8 @@ export async function GET(request: NextRequest) {
       }
       return { label, lat, lng };
     })
-    .filter((place): place is { label: string; lat: number; lng: number } => place !== null);
+    .filter((place): place is { label: string; lat: number; lng: number } => place !== null)
+    .slice(0, MAX_PLACES);
 
   return NextResponse.json({ places });
 }

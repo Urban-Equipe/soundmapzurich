@@ -1,14 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { usePlaceSearch, type AddressPlace } from "@/hooks/usePlaceSearch";
 import { useRecorder } from "@/hooks/useRecorder";
 import { MAX_DURATION_MS } from "@/lib/audio-limits";
-
-export type AddressPlace = {
-  label: string;
-  lat: number;
-  lng: number;
-};
 
 type Props = {
   getLatLng: () => { lat: number; lng: number };
@@ -37,44 +32,7 @@ export function RecordDock({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
-  const [query, setQuery] = useState("");
-  const [places, setPlaces] = useState<AddressPlace[]>([]);
-  const [searching, setSearching] = useState(false);
-  const debounceRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (debounceRef.current !== null) {
-      window.clearTimeout(debounceRef.current);
-    }
-    const trimmed = query.trim();
-    if (trimmed.length < 3) {
-      setPlaces([]);
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
-    debounceRef.current = window.setTimeout(() => {
-      void fetch(`/api/geocode?q=${encodeURIComponent(trimmed)}`)
-        .then((response) => response.json())
-        .then((body: { places?: AddressPlace[]; error?: string }) => {
-          if (body.error) {
-            setPlaceError("Address search is unavailable. Try again in a moment.");
-            setPlaces([]);
-            return;
-          }
-          setPlaces(body.places ?? []);
-        })
-        .catch(() => {
-          setPlaceError("Address search is unavailable. Try again in a moment.");
-        })
-        .finally(() => setSearching(false));
-    }, 280);
-    return () => {
-      if (debounceRef.current !== null) {
-        window.clearTimeout(debounceRef.current);
-      }
-    };
-  }, [query]);
+  const { query, places, searching, error: searchError, search, settle } = usePlaceSearch();
 
   const save = async () => {
     if (!recorder.blob) {
@@ -130,8 +88,7 @@ export function RecordDock({
     const message = onPickPlace(place);
     setPlaceError(message);
     if (!message) {
-      setQuery(place.label);
-      setPlaces([]);
+      settle(place.label);
     }
   };
 
@@ -164,11 +121,11 @@ export function RecordDock({
           value={query}
           autoComplete="off"
           onChange={(event) => {
-            setQuery(event.target.value);
+            search(event.target.value);
             setPlaceError(null);
           }}
         />
-        {places.length > 0 ? (
+        {places && places.length > 0 ? (
           <ul className="absolute bottom-full z-10 mb-1 max-h-48 w-full overflow-auto rounded-md bg-white ring-1 ring-zinc-200">
             {places.map((place) => (
               <li key={`${place.label}-${place.lat}`}>
@@ -236,8 +193,8 @@ export function RecordDock({
       {recorder.previewUrl ? (
         <audio className="mt-2 w-full" controls src={recorder.previewUrl} />
       ) : null}
-      {recorder.error || saveError || placeError ? (
-        <p className="mt-2 text-red-700">{recorder.error || saveError || placeError}</p>
+      {recorder.error || saveError || placeError || searchError ? (
+        <p className="mt-2 text-red-700">{recorder.error || saveError || placeError || searchError}</p>
       ) : null}
     </div>
   );
