@@ -35,11 +35,12 @@ chmod 700 "$WORK" "$BACKUPS"
 exec 9> "$WORK/lock"
 flock -n 9 || die "another deploy is running"
 
+# The far-future date reaches the database without geocoding every clip.
 healthy() {
   local i
   for ((i = 0; i < HEALTH_TRIES; i++)); do
     if curl -fsS -m 10 -o /dev/null "$APP_URL/" 2> /dev/null \
-      && curl -fsS -m 10 -o /dev/null "$APP_URL/api/recordings" 2> /dev/null; then
+      && curl -fsS -m 10 -o /dev/null "$APP_URL/api/recordings?from=2999-01-01" 2> /dev/null; then
       return 0
     fi
     sleep 2
