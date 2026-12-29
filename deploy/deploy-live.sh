@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Keeps the live server on the latest `main`. Cron runs an installed copy of this
-# file every two minutes (see deploy/README.md); it does nothing without news.
+# Deploys the `live` branch, which is only pushed when someone decides to deploy;
+# pushes to `main` do nothing. Cron runs an installed copy of this file every two
+# minutes (see deploy/README.md).
 set -Eeuo pipefail
 
 LIVE="${LIVE:-$HOME/soundmapzurich}"
@@ -43,7 +44,8 @@ remove_in_live() {
 }
 
 old=$(live rev-parse HEAD)
-timeout 60 git -C "$LIVE" fetch -q "$REPO_URL" main
+# No `live` branch yet, or GitHub is unreachable: look again next time.
+timeout 60 git -C "$LIVE" fetch -q "$REPO_URL" live 2> /dev/null || exit 0
 new=$(live rev-parse FETCH_HEAD)
 [ "$old" != "$new" ] || exit 0
 # Try each version once: a broken one waits for the next push, not for cron.
@@ -54,12 +56,12 @@ image=$(docker inspect -f '{{.Image}}' "$WEB")
 [ ! -e "$LIVE/.next.prev" ] && [ ! -e "$LIVE/node_modules.prev" ] \
   || die "leftovers from an interrupted deploy (.next.prev / node_modules.prev), check by hand"
 
-live merge-base --is-ancestor "$old" "$new" || die "the server has commits that are not on main"
+live merge-base --is-ancestor "$old" "$new" || die "the server has commits that are not on live"
 
 changed=$(live diff --name-only "$old" "$new")
 edited=$(live diff --name-only HEAD)
 clash=$(comm -12 <(sort <<< "$changed") <(sort <<< "$edited") | sed '/^$/d')
-[ -z "$clash" ] || die "edited on the server and changed on main: $clash"
+[ -z "$clash" ] || die "edited on the server and changed on live: $clash"
 
 say "building ${old:0:7} -> ${new:0:7} (the live app keeps running)"
 rm -rf "$BUILD"
